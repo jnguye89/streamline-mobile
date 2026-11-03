@@ -1,5 +1,13 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { VideoTile } from '@/components/profile/video-tile';
@@ -10,19 +18,17 @@ import { useTheme } from '@/hooks/use-theme';
 
 type UserVideosProps = {
   userId: string;
-  /** Shown above the grid: whose profile this is. */
-  header?: ReactNode;
   /** Whose videos these are, for the empty and error messages. */
   own: boolean;
-  /** Shown below the grid, and below the error message if the videos don't load. */
+  /** Shown below the videos, and below the error message if they don't load. */
   footer?: ReactNode;
 };
 
 /**
- * A user's uploaded videos as a grid, like the video list on streamline-ui's /profile pages.
+ * A user's uploaded videos as a single row you swipe through sideways, snapping tile by tile.
  * Only one tile plays at a time, so a screenful of videos isn't all streaming at once.
  */
-export function UserVideos({ userId, header, own, footer }: UserVideosProps) {
+export function UserVideos({ userId, own, footer }: UserVideosProps) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -77,57 +83,58 @@ export function UserVideos({ userId, header, own, footer }: UserVideosProps) {
     );
   }
 
-  // Landscape-only app: three across on phones, two on anything narrow.
+  // One row that scrolls sideways. About two and a half tiles show at once, so it's clear
+  // there's more to swipe through.
   const paddingLeft = insets.left + Spacing.three;
   const paddingRight = insets.right + Spacing.three;
-  const columns = width >= 700 ? 3 : 2;
-  const tileWidth = (width - paddingLeft - paddingRight - Spacing.three * (columns - 1)) / columns;
+  const tileWidth = (width - paddingLeft - paddingRight - Spacing.three * 2) / 2.5;
 
   return (
-    <FlatList
-      data={videos}
-      key={columns}
-      numColumns={columns}
+    <ScrollView
       // iOS 26+ draws a translucent header over the page; inset the content below it rather
-      // than letting the name and first row scroll under the back button.
+      // than letting the first row scroll under the back button.
       contentInsetAdjustmentBehavior="automatic"
-      keyExtractor={(video) => String(video.id)}
+      // When everything fits, don't rubber-band: a downward swipe should close the profile.
+      alwaysBounceVertical={false}
       contentContainerStyle={{
-        paddingLeft,
-        paddingRight,
         paddingTop: Spacing.three,
         paddingBottom: insets.bottom + Spacing.four,
         gap: Spacing.three,
-      }}
-      columnWrapperStyle={{ gap: Spacing.three }}
-      ListHeaderComponent={
-        <View style={styles.header}>
-          {header}
-          <ThemedText type="subtitle">Videos</ThemedText>
-        </View>
-      }
-      ListEmptyComponent={
-        <ThemedText themeColor="textSecondary">
+      }}>
+      <ThemedText type="subtitle" style={{ paddingLeft, paddingRight }}>
+        Videos
+      </ThemedText>
+      {videos.length ? (
+        <FlatList
+          data={videos}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(video) => String(video.id)}
+          // Lands on a tile edge rather than stopping halfway through one.
+          snapToInterval={tileWidth + Spacing.three}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          contentContainerStyle={{ paddingLeft, paddingRight, gap: Spacing.three }}
+          renderItem={({ item }) => (
+            <VideoTile
+              video={item}
+              width={tileWidth}
+              playing={playingId === item.id}
+              onToggle={() => setPlayingId((id) => (id === item.id ? null : item.id))}
+            />
+          )}
+        />
+      ) : (
+        <ThemedText themeColor="textSecondary" style={{ paddingLeft, paddingRight }}>
           {own ? 'You haven’t uploaded any videos yet.' : 'No videos yet.'}
         </ThemedText>
-      }
-      ListFooterComponent={footer ? <View style={styles.footer}>{footer}</View> : undefined}
-      renderItem={({ item }) => (
-        <VideoTile
-          video={item}
-          width={tileWidth}
-          playing={playingId === item.id}
-          onToggle={() => setPlayingId((id) => (id === item.id ? null : item.id))}
-        />
       )}
-    />
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    gap: Spacing.three,
-  },
   footer: {
     alignItems: 'center',
     paddingTop: Spacing.five,

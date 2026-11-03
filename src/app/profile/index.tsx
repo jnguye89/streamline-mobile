@@ -44,6 +44,9 @@ export default function MyProfileScreen() {
       <Stack.Screen
         options={{
           title: name ?? 'Profile',
+          headerTitle: user
+            ? () => <ProfileIdentity userId={user.sub} name={name} picture={user.picture} editable />
+            : undefined,
           headerRight: user
             ? () => (
                 <View style={styles.headerActions}>
@@ -74,7 +77,6 @@ export default function MyProfileScreen() {
           <UserVideos
             userId={user.sub}
             own
-            header={<ProfileIdentity userId={user.sub} name={name} picture={user.picture} editable />}
             footer={
               <View style={styles.footer}>
                 <View style={styles.links}>

@@ -11,8 +11,9 @@ import { Spacing } from '@/constants/theme';
 import { forgetUserProfile, isDefaultAuth0Avatar, uploadProfilePicture } from '@/data/users';
 import { useTheme } from '@/hooks/use-theme';
 
-const AVATAR = 64;
-const BADGE = 26;
+// Sized to sit in the navigation bar next to the name.
+const AVATAR = 32;
+const BADGE = 15;
 
 type ProfileIdentityProps = {
   userId: string;
@@ -23,7 +24,10 @@ type ProfileIdentityProps = {
   editable?: boolean;
 };
 
-/** Avatar and name at the top of a profile page. */
+/**
+ * Avatar and name as a profile page's header title. On your own profile, tapping the avatar
+ * (marked with a small pencil) uploads a new photo.
+ */
 export function ProfileIdentity({ userId, name, picture, editable }: ProfileIdentityProps) {
   const theme = useTheme();
   const { getCredentials } = useAuth0();
@@ -66,7 +70,7 @@ export function ProfileIdentity({ userId, name, picture, editable }: ProfileIden
     <Image source={photo} style={styles.avatar} contentFit="cover" />
   ) : (
     <View style={[styles.avatar, styles.initialCircle, { backgroundColor: colorFor(userId) }]}>
-      <ThemedText type="subtitle" style={styles.initial}>
+      <ThemedText type="smallBold" style={styles.initial}>
         {(name ?? '?').charAt(0).toUpperCase()}
       </ThemedText>
     </View>
@@ -80,6 +84,7 @@ export function ProfileIdentity({ userId, name, picture, editable }: ProfileIden
           accessibilityLabel="Change profile photo"
           disabled={uploading}
           onPress={changePhoto}
+          hitSlop={Spacing.two}
           style={({ pressed }) => pressed && styles.pressed}>
           {avatar}
           {uploading && (
@@ -91,18 +96,16 @@ export function ProfileIdentity({ userId, name, picture, editable }: ProfileIden
             <SymbolView
               name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
               tintColor={theme.onTint}
-              size={13}
+              size={8}
             />
           </View>
         </Pressable>
       ) : (
         avatar
       )}
-      {name && (
-        <ThemedText type="title" numberOfLines={1} style={styles.name}>
-          {name}
-        </ThemedText>
-      )}
+      <ThemedText numberOfLines={1} style={styles.name}>
+        {name ?? 'Profile'}
+      </ThemedText>
     </View>
   );
 }
@@ -111,7 +114,7 @@ const styles = StyleSheet.create({
   identity: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.three,
+    gap: Spacing.two,
   },
   avatar: {
     width: AVATAR,
@@ -133,17 +136,19 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
+    right: -3,
+    bottom: -3,
     width: BADGE,
     height: BADGE,
     borderRadius: BADGE / 2,
-    borderWidth: 2,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Matches the weight of a standard navigation bar title.
   name: {
     flexShrink: 1,
+    fontWeight: '600',
   },
   pressed: {
     opacity: 0.7,

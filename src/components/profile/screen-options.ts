@@ -8,8 +8,10 @@ export const ProfileScreenOptions = {
   headerShown: true,
   headerBackTitle: 'Watch',
   animation: 'slide_from_bottom',
-  // iOS: dismiss by dragging down. Only from the top edge, so scrolling back up through the
-  // video grid doesn't close the page.
+  // iOS: swipe down anywhere to go back to the video, the reverse of the swipe up that opened
+  // it, with the page following the finger. The videos scroll sideways, so a downward swipe
+  // is never a scroll.
   gestureDirection: 'vertical',
-  fullScreenGestureEnabled: false,
+  fullScreenGestureEnabled: true,
+  animationMatchesGesture: true,
 } as const;

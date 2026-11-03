@@ -74,6 +74,10 @@ export default function UserProfileScreen() {
       <Stack.Screen
         options={{
           title: username ?? 'Profile',
+          // Signed-out viewers don't get usernames, so they just see "Profile".
+          headerTitle: username
+            ? () => <ProfileIdentity userId={id} name={username} picture={profile?.picture} />
+            : undefined,
           headerRight:
             canBlock && blocked !== null
               ? () => (
@@ -95,8 +99,6 @@ export default function UserProfileScreen() {
           <UserVideos
             userId={id}
             own={id === user?.sub}
-            // Signed-out viewers don't get usernames, so there's nothing to show above the grid.
-            header={username ? <ProfileIdentity userId={id} name={username} picture={profile?.picture} /> : undefined}
           />
         )}
       </ThemedView>

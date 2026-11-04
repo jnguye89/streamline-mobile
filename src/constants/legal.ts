@@ -2,4 +2,4 @@
 export const TermsUrl = 'https://skriin.tv/policies/terms-of-service';
 
 /** Where people reach us, as the App Store requires apps with user content to publish. */
-export const SupportEmail = 'support@skriin.com';
+export const SupportUrl = 'https://skriin.tv/pages/contact';

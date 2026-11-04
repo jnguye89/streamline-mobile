@@ -8,7 +8,7 @@ import { UserVideos } from '@/components/profile/user-videos';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { LikeColor } from '@/components/watch/heart-burst';
-import { SupportEmail, TermsUrl } from '@/constants/legal';
+import { SupportUrl, TermsUrl } from '@/constants/legal';
 import { Spacing } from '@/constants/theme';
 import { deleteAccount, forgetUserProfile } from '@/data/users';
 import { useAuthActions } from '@/hooks/use-auth-actions';
@@ -82,7 +82,7 @@ export default function MyProfileScreen() {
                 <View style={styles.links}>
                   <FooterLink label="Blocked users" onPress={() => router.push('/blocked-users')} />
                   <FooterLink label="Terms of Use" onPress={() => Linking.openURL(TermsUrl)} />
-                  <FooterLink label="Contact us" onPress={() => Linking.openURL(`mailto:${SupportEmail}`)} />
+                  <FooterLink label="Contact us" onPress={() => Linking.openURL(SupportUrl)} />
                 </View>
                 <DeleteAccountButton userId={user.sub} />
               </View>

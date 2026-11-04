@@ -5,6 +5,7 @@ import { useAuth0 } from 'react-native-auth0';
 
 import { GoLiveButton } from '@/components/go-live-button';
 import { ProfileButton } from '@/components/profile-button';
+import { useIntroDone } from '@/components/rotate-intro';
 import { ThemedText } from '@/components/themed-text';
 import { WatchPager } from '@/components/watch/watch-pager';
 import { Spacing } from '@/constants/theme';
@@ -36,7 +37,9 @@ export default function WatchScreen() {
 function WatchFeed() {
   const feed = useWatchFeed();
   // The feed stays mounted under pushed screens; stop playback (and leave live channels) there.
-  const focused = useIsFocused();
+  // It also waits behind the rotate-to-start intro, loading but silent.
+  const introDone = useIntroDone();
+  const focused = useIsFocused() && introDone;
 
   return (
     <>

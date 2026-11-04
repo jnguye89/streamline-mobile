@@ -3,12 +3,12 @@
     "name": "skriin",
     "slug": "streamline-mobile",
     "version": "1.0.0",
-    "orientation": "landscape",
-    "icon": "./assets/images/icon.png",
+    "orientation": "default",
+    "icon": "./assets/expo.icon/Assets/AppStore-icon-1024.png",
     "scheme": "streamlinemobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/expo.icon/Assets/AppStore-icon-1024.png",
       "bundleIdentifier": "com.siliconvalley.skriin",
       "appleTeamId": "NLR94A34CQ",
       "infoPlist": {
@@ -36,13 +36,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76,
-          "dark": {
-            "backgroundColor": "#000000",
-            "image": "./assets/images/splash-icon.png"
-          }
+          "backgroundColor": "#9ACEEB",
+          "image": "./assets/images/splash-beach.png",
+          "resizeMode": "cover",
+          "enableFullScreenImage_legacy": true
         }
       ],
       "expo-status-bar",

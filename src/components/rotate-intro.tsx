@@ -7,6 +7,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
+  FadeIn,
   FadeOut,
   useAnimatedStyle,
   useSharedValue,
@@ -23,6 +24,10 @@ import { type Intro, pickIntro } from '@/data/intros';
 const Beach = require('@/assets/images/splash-beach.png');
 // If someone can't rotate (Portrait Orientation Lock is on, say), offer a tap after this long.
 const TAP_HINT_MS = 4000;
+// Leaving the upright intro dips to black for the switch to landscape, so the person (already
+// holding the phone sideways) never sees the screen turn: fade in, then the turn, then fade out.
+const DIP_IN_MS = 200;
+const DIP_HOLD_MS = 450;
 
 const IntroContext = createContext(false);
 
@@ -45,8 +50,8 @@ type Props = {
  * a different one each time, with the turn baked in, so the screen stays in portrait and it
  * plays to the end (or a tap). Should a video fail, its poster (or a beach photo) with the same
  * prompt stands in, and turning the phone ends that one. Either way the app then locks to
- * landscape and fades into the feed, which loads underneath meanwhile. Opened in landscape
- * already, it goes straight through.
+ * landscape (behind a dip to black when the screen was held upright) and fades into the feed,
+ * which loads underneath meanwhile. Opened in landscape already, it goes straight through.
  */
 export function RotateIntro({ children, onReady, play }: Props) {
   // What's on screen is the signal, not the device's reported orientation, which can lag or
@@ -58,6 +63,8 @@ export function RotateIntro({ children, onReady, play }: Props) {
   const [fallbackPoster, setFallbackPoster] = useState<number>(Beach);
   const [finished, setFinished] = useState(false);
   const done = finished || width > height;
+  // The black that covers the switch to landscape.
+  const [dip, setDip] = useState(false);
   const [showTapHint, setShowTapHint] = useState(false);
 
   // The intro video carries its own turn, so the screen mustn't turn with the phone.
@@ -77,6 +84,24 @@ export function RotateIntro({ children, onReady, play }: Props) {
     // Opened sideways, the intro never draws, so there's nothing to wait for.
     onReady();
   }, [done, onReady]);
+
+  // Once it's black, turn the screen; it's done when the turn lands (or can't happen).
+  useEffect(() => {
+    if (!dip || done) return;
+    const turn = setTimeout(() => {
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE)
+        .catch((e) => console.warn('Couldn’t lock to landscape:', e))
+        .finally(() => setFinished(true));
+    }, DIP_IN_MS);
+    return () => clearTimeout(turn);
+  }, [dip, done]);
+
+  // Then let the turn finish under the black before it fades into the feed.
+  useEffect(() => {
+    if (!dip || !done) return;
+    const reveal = setTimeout(() => setDip(false), DIP_HOLD_MS);
+    return () => clearTimeout(reveal);
+  }, [dip, done]);
 
   useEffect(() => {
     if (intro) return;
@@ -100,14 +125,14 @@ export function RotateIntro({ children, onReady, play }: Props) {
               intro={intro}
               play={play}
               onReady={onReady}
-              onEnd={() => setFinished(true)}
+              onEnd={() => setDip(true)}
               onFail={(posterOk) => fallBack(posterOk ? intro.poster : Beach)}
             />
           ) : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Turn your phone sideways to start, or tap to continue"
-              onPress={() => setFinished(true)}
+              onPress={() => setDip(true)}
               style={StyleSheet.absoluteFill}>
               <Image
                 source={fallbackPoster}
@@ -129,6 +154,14 @@ export function RotateIntro({ children, onReady, play }: Props) {
             </Pressable>
           )}
         </Animated.View>
+      )}
+      {dip && (
+        <Animated.View
+          entering={FadeIn.duration(DIP_IN_MS)}
+          exiting={FadeOut.duration(350)}
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.dip]}
+        />
       )}
     </IntroContext.Provider>
   );
@@ -266,5 +299,8 @@ const styles = StyleSheet.create({
   },
   hidden: {
     opacity: 0,
+  },
+  dip: {
+    backgroundColor: '#000000',
   },
 });

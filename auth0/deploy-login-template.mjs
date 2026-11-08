@@ -23,6 +23,10 @@ const template = `<!DOCTYPE html>
   <head>
     {%- auth0:head -%}
     <style>
+html,
+body {
+  background: #fff !important;
+}
 #prompt-logo-center {
   content: url("data:image/svg+xml;base64,${logo}");
   width: 52px !important;

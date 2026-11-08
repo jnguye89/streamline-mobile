@@ -21,6 +21,13 @@
     max-width: none !important;
     margin: 12px auto !important;
     box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+  /* The card's shadow and corners are drawn by the box's inner wrapper. */
+  main ._prompt-box-outer > div {
+    box-shadow: none !important;
+    border-radius: 0 !important;
   }
 
   /* The div holding #screen-header and the form becomes a two-column grid. */

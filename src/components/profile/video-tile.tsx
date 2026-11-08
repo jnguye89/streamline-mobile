@@ -1,13 +1,23 @@
 import { useEvent } from 'expo';
 import { SymbolView } from 'expo-symbols';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect } from 'react';
+import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import type { Vod } from '@/data/videos';
 import { formatCount } from '@/lib/format-count';
+
+// The still a tile shows before it's played: this far in (a third of the way, for short
+// clips), since many videos open on black or fade in.
+const POSTER_SECONDS = 3;
+
+// Seeking from an effect, outside the player's setup, where the React Compiler won't let a
+// component assign to the player directly.
+function seekTo(player: VideoPlayer, seconds: number) {
+  player.currentTime = seconds;
+}
 
 type VideoTileProps = {
   video: Vod;
@@ -17,19 +27,34 @@ type VideoTileProps = {
 };
 
 /**
- * One video on the profile grid — streamline-ui's profile `.video-item`: the video itself
- * (first frame until played), a Processed badge, and view/like counts. Tapping plays or
- * pauses it in place.
+ * One video on a profile — streamline-ui's profile `.video-item`: the video itself (a frame
+ * from a few seconds in until played), a Processed badge, and view/like counts. Tapping plays or
+ * pauses it in place, from the beginning the first time.
  */
 export function VideoTile({ video, width, playing, onToggle }: VideoTileProps) {
   const player = useVideoPlayer(video.src, (p) => {
     p.loop = true;
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
+  const started = useRef(false);
+
+  // Show a frame from a moment in rather than the first one, which is often black.
+  useEffect(() => {
+    if (status !== 'readyToPlay' || started.current) return;
+    seekTo(player, Math.min(POSTER_SECONDS, player.duration / 3));
+  }, [player, status]);
 
   useEffect(() => {
-    if (playing) player.play();
-    else player.pause();
+    if (playing) {
+      // The still was from a few seconds in; the first play starts from the top.
+      if (!started.current) {
+        started.current = true;
+        seekTo(player, 0);
+      }
+      player.play();
+    } else {
+      player.pause();
+    }
   }, [player, playing]);
 
   return (

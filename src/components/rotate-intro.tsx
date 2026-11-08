@@ -1,7 +1,8 @@
+import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import * as SplashScreen from 'expo-splash-screen';
 import { SymbolView } from 'expo-symbols';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -17,8 +18,8 @@ import Animated, {
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { type Intro, pickIntro } from '@/data/intros';
 
-// The native launch screen is this same photo, so the hand-off is seamless.
 const Beach = require('@/assets/images/splash-beach.png');
 // If someone can't rotate (Portrait Orientation Lock is on, say), offer a tap after this long.
 const TAP_HINT_MS = 4000;
@@ -30,21 +31,42 @@ export function useIntroDone() {
   return useContext(IntroContext);
 }
 
-SplashScreen.preventAutoHideAsync().catch(() => {});
+type Props = {
+  children: ReactNode;
+  /** Fires once there's something to show (or nothing to wait for), for the splash on top. */
+  onReady: () => void;
+  /** Whether the splash on top has gone, so the intro video can start from its first frame. */
+  play: boolean;
+};
 
 /**
- * Every launch opens on a beach with "Turn your phone 90°": the app is watched in landscape,
- * and most people open it holding the phone upright. Turning it (or, if that can't work, a
- * tap) locks the app to landscape and fades into the feed, which loads underneath meanwhile.
- * Opened in landscape already, it goes straight through.
+ * Every launch held upright opens on "Turn your phone 90°": the app is watched in landscape,
+ * and most people open it holding the phone upright. It plays one of the bundled intro videos,
+ * a different one each time, with the turn baked in, so the screen stays in portrait and it
+ * plays to the end (or a tap). Should a video fail, its poster (or a beach photo) with the same
+ * prompt stands in, and turning the phone ends that one. Either way the app then locks to
+ * landscape and fades into the feed, which loads underneath meanwhile. Opened in landscape
+ * already, it goes straight through.
  */
-export function RotateIntro({ children }: { children: ReactNode }) {
+export function RotateIntro({ children, onReady, play }: Props) {
   // What's on screen is the signal, not the device's reported orientation, which can lag or
   // disagree: wider than tall means the person is already holding it sideways.
   const { width, height } = useWindowDimensions();
-  const [tapped, setTapped] = useState(false);
-  const done = tapped || width > height;
+  // null when the still prompt stands in.
+  const [intro, setIntro] = useState<Intro | null>(() => (width > height ? null : pickIntro()));
+  // The still prompt's picture: the failed intro's poster, else the beach.
+  const [fallbackPoster, setFallbackPoster] = useState<number>(Beach);
+  const [finished, setFinished] = useState(false);
+  const done = finished || width > height;
   const [showTapHint, setShowTapHint] = useState(false);
+
+  // The intro video carries its own turn, so the screen mustn't turn with the phone.
+  useEffect(() => {
+    if (!intro || done) return;
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch((e) =>
+      console.warn('Couldn’t lock to portrait:', e)
+    );
+  }, [intro, done]);
 
   // From here on the app only runs in landscape (only this screen may be upright).
   useEffect(() => {
@@ -52,47 +74,126 @@ export function RotateIntro({ children }: { children: ReactNode }) {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch((e) =>
       console.warn('Couldn’t lock to landscape:', e)
     );
-    // Opened sideways, the intro never draws, so the launch screen has to be dismissed here.
-    SplashScreen.hide();
-  }, [done]);
+    // Opened sideways, the intro never draws, so there's nothing to wait for.
+    onReady();
+  }, [done, onReady]);
 
   useEffect(() => {
+    if (intro) return;
     const hint = setTimeout(() => setShowTapHint(true), TAP_HINT_MS);
     return () => clearTimeout(hint);
-  }, []);
+  }, [intro]);
+
+  const fallBack = (poster: number) => {
+    ScreenOrientation.unlockAsync().catch(() => {});
+    setFallbackPoster(poster);
+    setIntro(null);
+  };
 
   return (
     <IntroContext.Provider value={done}>
       {children}
       {!done && (
         <Animated.View exiting={FadeOut.duration(350)} style={StyleSheet.absoluteFill}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Turn your phone sideways to start, or tap to continue"
-            onPress={() => setTapped(true)}
-            style={StyleSheet.absoluteFill}>
-            <Image
-              source={Beach}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              // Swap the native launch screen out only once the same picture is on screen here.
-              onDisplay={() => SplashScreen.hide()}
+          {intro ? (
+            <IntroVideo
+              intro={intro}
+              play={play}
+              onReady={onReady}
+              onEnd={() => setFinished(true)}
+              onFail={(posterOk) => fallBack(posterOk ? intro.poster : Beach)}
             />
-            <View style={styles.prompt} pointerEvents="none">
-              <RockingPhone />
-              <ThemedText type="subtitle" style={styles.text}>
-                Turn your phone 90°
-              </ThemedText>
-              <ThemedText
-                type="small"
-                style={[styles.text, styles.hint, !showTapHint && styles.hidden]}>
-                or tap to continue
-              </ThemedText>
-            </View>
-          </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Turn your phone sideways to start, or tap to continue"
+              onPress={() => setFinished(true)}
+              style={StyleSheet.absoluteFill}>
+              <Image
+                source={fallbackPoster}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                onDisplay={onReady}
+              />
+              <View style={styles.prompt} pointerEvents="none">
+                <RockingPhone />
+                <ThemedText type="subtitle" style={styles.text}>
+                  Turn your phone 90°
+                </ThemedText>
+                <ThemedText
+                  type="small"
+                  style={[styles.text, styles.hint, !showTapHint && styles.hidden]}>
+                  or tap to continue
+                </ThemedText>
+              </View>
+            </Pressable>
+          )}
         </Animated.View>
       )}
     </IntroContext.Provider>
+  );
+}
+
+/**
+ * One intro video over its poster: the poster is what the splash reveals, and the video takes
+ * over from its first frame once the splash has gone. A tap skips it.
+ */
+function IntroVideo({
+  intro,
+  play,
+  onReady,
+  onEnd,
+  onFail,
+}: {
+  intro: Intro;
+  play: boolean;
+  onReady: () => void;
+  onEnd: () => void;
+  /** The video (or, when `posterOk` is false, its poster too) can't be shown. */
+  onFail: (posterOk: boolean) => void;
+}) {
+  const player = useVideoPlayer(intro.video, (p) => {
+    // Never stops the music someone is already listening to.
+    p.audioMixingMode = 'mixWithOthers';
+  });
+  // Hidden until its first frame, so the poster never gives way to a black view.
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    if (play) player.play();
+  }, [play, player]);
+
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (isPlaying) setStarted(true);
+  });
+  useEventListener(player, 'playToEnd', onEnd);
+  useEventListener(player, 'statusChange', ({ status, error }) => {
+    if (status !== 'error') return;
+    console.warn('Intro video failed, showing its poster:', error);
+    onFail(true);
+  });
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Turn your phone sideways. ${intro.line} Tap to skip.`}
+      onPress={onEnd}
+      style={StyleSheet.absoluteFill}>
+      <Image
+        source={intro.poster}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        onDisplay={onReady}
+        onError={() => onFail(false)}
+      />
+      <VideoView
+        player={player}
+        style={[StyleSheet.absoluteFill, !started && styles.hidden]}
+        contentFit="cover"
+        nativeControls={false}
+        pointerEvents="none"
+      />
+    </Pressable>
   );
 }
 

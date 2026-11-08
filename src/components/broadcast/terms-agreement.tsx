@@ -45,9 +45,9 @@ export function TermsAgreement({ onAccepted }: { onAccepted: () => void }) {
         Before you go live
       </ThemedText>
       <ThemedText style={[styles.text, styles.body]}>
-        skriin is for everyone. By posting you agree to our Terms of Use: no nudity or sexual
-        content, violence, harassment, hate or spam. Content that breaks them is removed, and
-        accounts that break them are banned.
+        By going live you confirm you’re 18 or older and agree to our Terms of Use: no nudity or
+        sexual content, violence, harassment, hate or spam. Content that breaks them is removed,
+        and accounts that break them are banned.
       </ThemedText>
       <Pressable accessibilityRole="link" onPress={() => Linking.openURL(TermsUrl)} hitSlop={8}>
         <ThemedText type="smallBold" style={styles.link}>

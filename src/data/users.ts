@@ -22,8 +22,8 @@ export type UserProfile = {
 const profiles = new Map<string, Promise<UserProfile | null>>();
 
 /**
- * Username and photo for an Auth0 user id, or null if they can't be found.
- * `GET /user/auth0/:id` needs a signed-in caller, so only call this with a session.
+ * Username and photo for an Auth0 user id, or null if they can't be found. Public: works
+ * signed out too.
  */
 export function getUserProfile(auth0UserId: string): Promise<UserProfile | null> {
   let lookup = profiles.get(auth0UserId);

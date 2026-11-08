@@ -56,14 +56,6 @@ export async function getBlockedUsers(): Promise<BlockedUser[]> {
   return res.json();
 }
 
-/** Whether the signed-in user has agreed to the terms of use yet. */
-export async function hasAcceptedTerms(): Promise<boolean> {
-  const res = await apiFetch('/user/me');
-  await ensureOk(res, 'GET /user/me');
-  const me: { termsAcceptedAt?: string | null } = await res.json();
-  return !!me.termsAcceptedAt;
-}
-
 export async function acceptTerms(): Promise<void> {
   await ensureOk(await apiFetch('/user/me/terms', { method: 'POST' }), 'Accepting the terms');
 }

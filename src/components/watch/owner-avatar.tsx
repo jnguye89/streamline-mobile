@@ -17,10 +17,8 @@ export function colorFor(id: string) {
 }
 
 /**
- * The video owner's photo — or their initial, or a person icon — sized to match the profile
- * button; tapping
- * it opens their profile (or your own, for your own videos). The API only shares usernames
- * with signed-in callers, so anonymous viewers get a generic icon — the profile still opens.
+ * The video owner's photo — or their initial, or a person icon while it loads — sized to match
+ * the profile button. Tapping it opens their profile (or your own, for your own videos).
  */
 export function OwnerAvatar({ ownerId }: { ownerId: string | null }) {
   const profile = useUserProfile(ownerId);

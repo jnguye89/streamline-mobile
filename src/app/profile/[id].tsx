@@ -74,7 +74,7 @@ export default function UserProfileScreen() {
       <Stack.Screen
         options={{
           title: username ?? 'Profile',
-          // Signed-out viewers don't get usernames, so they just see "Profile".
+          // Until the username loads (or if the user can't be found), just "Profile".
           headerTitle: username
             ? () => <ProfileIdentity userId={id} name={username} picture={profile?.picture} />
             : undefined,

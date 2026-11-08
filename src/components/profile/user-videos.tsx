@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { VideoTile } from '@/components/profile/video-tile';
@@ -30,6 +31,7 @@ type UserVideosProps = {
  */
 export function UserVideos({ userId, own, footer }: UserVideosProps) {
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const [videos, setVideos] = useState<Vod[] | null>(null);
@@ -91,13 +93,16 @@ export function UserVideos({ userId, own, footer }: UserVideosProps) {
 
   return (
     <ScrollView
-      // iOS 26+ draws a translucent header over the page; inset the content below it rather
-      // than letting the first row scroll under the back button.
-      contentInsetAdjustmentBehavior="automatic"
+      // The header floats over the page (see ProfileScreenOptions). iOS's automatic insets
+      // don't account for it on iOS 26+, so start the content below it explicitly.
+      contentInsetAdjustmentBehavior="never"
       // When everything fits, don't rubber-band: a downward swipe should close the profile.
       alwaysBounceVertical={false}
       contentContainerStyle={{
-        paddingTop: Spacing.three,
+        flexGrow: 1,
+        // The videos sit in the middle of the space below the header.
+        justifyContent: 'center',
+        paddingTop: headerHeight + Spacing.three,
         paddingBottom: insets.bottom + Spacing.four,
         gap: Spacing.three,
       }}>

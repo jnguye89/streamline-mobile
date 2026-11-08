@@ -13,6 +13,7 @@
       "appleTeamId": "NLR94A34CQ",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "UIStatusBarStyle": "UIStatusBarStyleLightContent",
         "NSCameraUsageDescription": "Skriin uses the camera when you go live.",
         "NSMicrophoneUsageDescription": "Skriin uses the microphone when you go live."
       }
@@ -36,10 +37,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#9ACEEB",
-          "image": "./assets/images/splash-beach.png",
-          "resizeMode": "cover",
-          "enableFullScreenImage_legacy": true
+          "backgroundColor": "#4F46E5",
+          "image": "./assets/images/splash-logo.png",
+          "imageWidth": 144,
+          "resizeMode": "contain"
         }
       ],
       "expo-status-bar",

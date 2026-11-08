@@ -1,0 +1,95 @@
+/*
+ * Compact Universal Login for phones held sideways (the app runs in landscape).
+ * Header (logo, title, description) on the left, the form on the right, no scrolling.
+ *
+ * Auth0's hashed class names (e.g. .c7a0d1ef0) change between releases, so this only targets
+ * ids, element structure and the stable unhashed classes (_prompt-box-outer, ulp-field, …).
+ * Portrait and desktop are untouched.
+ */
+@media (orientation: landscape) and (max-height: 500px) {
+  main {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+  }
+
+  main ._prompt-box-outer {
+    width: min(760px, calc(100vw - 32px)) !important;
+    max-width: none !important;
+    margin: 12px auto !important;
+    box-shadow: none !important;
+  }
+
+  /* The div holding #screen-header and the form becomes a two-column grid. */
+  main div:has(> #screen-header) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    align-items: center;
+    column-gap: 32px;
+    min-height: 0 !important;
+    padding: 20px 28px !important;
+  }
+  main div:has(> #screen-header) > :not(#screen-header) {
+    padding: 0 !important;
+  }
+
+  #screen-header {
+    padding: 0 !important;
+  }
+  #screen-header,
+  #screen-header * {
+    text-align: left !important;
+  }
+  #screen-header #prompt-logo-center {
+    height: 36px !important;
+    width: 36px !important;
+    margin: 0 0 10px !important;
+  }
+  #screen-header h1 {
+    font-size: 20px !important;
+    margin: 0 0 6px !important;
+  }
+  #screen-header p,
+  #screen-header > div {
+    font-size: 13px !important;
+    margin: 0 !important;
+  }
+
+  /* Tighter form rhythm: 42px fields instead of 52px. */
+  main .input-wrapper {
+    margin-bottom: 0 !important;
+  }
+  main .ulp-field {
+    margin-bottom: 8px !important;
+  }
+  main .ulp-field .input {
+    height: 42px !important;
+    min-height: 42px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  main .ulp-field label {
+    top: 21px !important;
+  }
+  main .ulp-field.password {
+    height: 44px !important;
+    min-height: 0 !important;
+  }
+  main ._button-icon {
+    height: 42px !important;
+    min-height: 0 !important;
+  }
+  main button[type="submit"] {
+    height: 42px !important;
+    min-height: 42px !important;
+    margin-top: 4px !important;
+  }
+  main form p,
+  main ._alternate-action {
+    margin-top: 8px !important;
+    margin-bottom: 0 !important;
+  }
+}

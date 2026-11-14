@@ -1,20 +1,12 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ProfileButtonSize } from '@/components/profile-button';
-import { UserMark, OnVideoShadow } from '@/components/user-mark';
+import { colorFor, UserMark, OnVideoShadow } from '@/components/user-mark';
 import { useOpenProfile } from '@/hooks/use-open-profile';
 import { useUserProfile } from '@/hooks/use-user-profile';
 
-// Picked by hashing the owner id, so each owner keeps the same color everywhere they appear.
-// Used by the profile page header.
-const COLORS = ['#E5484D', '#F76B15', '#FFC53D', '#46A758', '#12A594', '#0090FF', '#8E4EC6', '#D6409F'];
-
-export function colorFor(id: string) {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  return COLORS[Math.abs(hash) % COLORS.length];
-}
+export { colorFor } from '@/components/user-mark';
 
 /**
  * The video owner's photo — or their initial, or a person icon while it loads — sized to match
@@ -34,8 +26,12 @@ export function OwnerAvatar({ ownerId }: { ownerId: string | null }) {
       style={({ pressed }) => [styles.icon, pressed && styles.pressed]}>
       {profile?.picture ? (
         <Image source={profile.picture} style={styles.photo} contentFit="cover" />
+      ) : ownerId && username ? (
+        <View style={[styles.photo, styles.initialCircle, { backgroundColor: colorFor(ownerId) }]}>
+          <UserMark name={username} />
+        </View>
       ) : (
-        <UserMark name={username} />
+        <UserMark name={null} />
       )}
     </Pressable>
   );
@@ -53,6 +49,12 @@ const styles = StyleSheet.create({
     width: ProfileButtonSize,
     height: ProfileButtonSize,
     borderRadius: ProfileButtonSize / 2,
+  },
+  initialCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
   },
   pressed: {
     opacity: 0.7,

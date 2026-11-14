@@ -1,10 +1,8 @@
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ProfileButtonSize } from '@/components/profile-button';
 import { ThemedText } from '@/components/themed-text';
-import { ContentMenuButton } from '@/components/watch/content-menu-button';
 import { LiveChannel } from '@/components/watch/live-channel';
+import { SideBarWidth } from '@/components/watch/side-bars';
 import { Spacing } from '@/constants/theme';
 import type { LiveStream } from '@/data/live-streams';
 
@@ -13,20 +11,16 @@ type LivePageProps = {
   /** Only the page on screen joins the channel; off-screen it's just a title card. */
   active: boolean;
   onError: () => void;
-  /** Reported: take this stream out of the feed. */
-  onReported: () => void;
-  /** Blocked its host: take everything of theirs out of the feed. */
-  onBlocked: (userId: string) => void;
 };
 
 /** One live stream in the feed. */
-export function LivePage({ stream, active, onError, onReported, onBlocked }: LivePageProps) {
-  const insets = useSafeAreaInsets();
-
+export function LivePage({ stream, active, onError }: LivePageProps) {
   return (
     <View style={styles.page}>
       {active ? (
-        <LiveChannel stream={stream} onError={onError} />
+        <View style={styles.video}>
+          <LiveChannel stream={stream} onError={onError} />
+        </View>
       ) : (
         <View style={styles.centered}>
           <ThemedText type="subtitle" style={styles.onVideo}>
@@ -35,17 +29,8 @@ export function LivePage({ stream, active, onError, onReported, onBlocked }: Liv
         </View>
       )}
 
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.topBar,
-          {
-            paddingTop: insets.top + Spacing.three,
-            // Leave the top corners to the go-live and profile buttons.
-            paddingLeft: insets.left + Spacing.three + ProfileButtonSize + Spacing.two,
-            paddingRight: insets.right + Spacing.three + ProfileButtonSize + Spacing.two,
-          },
-        ]}>
+      {/* Over the top-left of the video. Its ⋯ is in the side bar (see ItemBars). */}
+      <View pointerEvents="box-none" style={styles.topBar}>
         <View style={styles.liveBadge}>
           <ThemedText type="smallBold" style={styles.onVideo}>
             LIVE
@@ -55,16 +40,6 @@ export function LivePage({ stream, active, onError, onReported, onBlocked }: Liv
           <ThemedText type="smallBold" style={styles.onVideo}>
             {stream.username}
           </ThemedText>
-        )}
-        <View style={styles.spacer} />
-        {active && (
-          <ContentMenuButton
-            target={{ channelName: stream.channelName }}
-            ownerId={stream.userId}
-            noun="live stream"
-            onReported={onReported}
-            onBlocked={onBlocked}
-          />
         )}
       </View>
     </View>
@@ -81,17 +56,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  video: {
+    ...StyleSheet.absoluteFill,
+    left: SideBarWidth,
+    right: SideBarWidth,
+  },
   topBar: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
+    top: Spacing.three,
+    left: SideBarWidth + Spacing.three,
+    right: SideBarWidth + Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-  },
-  spacer: {
-    flex: 1,
   },
   liveBadge: {
     paddingHorizontal: Spacing.two,

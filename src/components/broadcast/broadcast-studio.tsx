@@ -7,7 +7,9 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-nat
 import { RenderModeType, RtcSurfaceView, VideoSourceType } from 'react-native-agora';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ModeButton } from '@/components/mode-button';
 import { ThemedText } from '@/components/themed-text';
+import { BarPosition, SideBarWidth } from '@/components/watch/side-bars';
 import { OnVideoShadow } from '@/components/user-mark';
 import { LikeColor } from '@/components/watch/heart-burst';
 import { Spacing } from '@/constants/theme';
@@ -72,9 +74,12 @@ export function BroadcastStudio() {
     ]);
   };
 
-  const close = () => {
+  // Leaving for Watch goes back to it; leaving for Yap swaps the camera for Yap, so going
+  // back from Yap lands on Watch. Live, it asks before ending the stream.
+  const leave = (to: 'watch' | 'yap') => {
+    const go = () => (to === 'yap' ? router.replace('/yap') : router.back());
     if (!isLive) {
-      router.back();
+      go();
       return;
     }
     Alert.alert('End your stream?', 'You’re live right now.', [
@@ -84,7 +89,7 @@ export function BroadcastStudio() {
         style: 'destructive',
         onPress: async () => {
           await end();
-          router.back();
+          go();
         },
       },
     ]);
@@ -120,12 +125,8 @@ export function BroadcastStudio() {
             paddingRight: insets.right + Spacing.three,
           },
         ]}>
-        <View style={styles.topRow} pointerEvents="box-none">
-          <IconButton
-            icon={{ ios: 'xmark', android: 'close', web: 'close' }}
-            label={isLive ? 'End stream and close' : 'Close'}
-            onPress={close}
-          />
+        {/* Clear of the Watch and Yap buttons in the left bar. */}
+        <View style={[styles.topRow, { paddingLeft: Math.max(0, SideBarWidth - insets.left - Spacing.three) }]} pointerEvents="box-none">
           {isLive && broadcast.liveSince && <LiveBadge since={broadcast.liveSince} />}
           <View style={styles.spacer} />
           {RestreamTargets.filter((t) => available.includes(t.platform)).map((target) => {
@@ -219,6 +220,9 @@ export function BroadcastStudio() {
           </View>
         </View>
       </View>
+
+      <ModeButton to="watch" top={BarPosition.first} onPress={() => leave('watch')} />
+      <ModeButton to="yap" top={BarPosition.second} onPress={() => leave('yap')} />
     </View>
   );
 }

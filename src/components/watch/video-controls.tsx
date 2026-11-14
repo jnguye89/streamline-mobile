@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProfileButtonSize } from '@/components/profile-button';
 import { ThemedText } from '@/components/themed-text';
+import { SideBarWidth } from '@/components/watch/side-bars';
 import { Spacing } from '@/constants/theme';
 
 const SKIP_SECONDS = 10;
@@ -99,9 +100,9 @@ export function VideoControls({ player, onInteract }: VideoControlsProps) {
         style={[
           styles.bottomBar,
           {
-            // The owner icon and counts hide while the controls are up.
-            left: insets.left + Spacing.three,
-            right: insets.right + Spacing.three,
+            // Under the video, between the side bars.
+            left: SideBarWidth + Spacing.three,
+            right: SideBarWidth + Spacing.three,
             bottom: insets.bottom + Spacing.three,
           },
         ]}>

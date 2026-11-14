@@ -11,6 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { ItemMenu } from '@/components/watch/item-bars';
 import { LivePage } from '@/components/watch/live-page';
 import { VodPage } from '@/components/watch/vod-page';
 import type { Vod } from '@/data/videos';
@@ -45,7 +46,8 @@ type WatchPagerProps = {
 
 /**
  * Horizontally swipeable feed: the current item sits between its neighbors, which follow
- * the finger in from the side. Neighboring videos are already loaded by the time they're on
+ * the finger in from the side. Each page carries its own counts and owner in the side bars;
+ * only the ⋯ (see ItemMenu) stays put while pages slide. Neighboring videos are already loaded by the time they're on
  * screen; live streams only join their channel once they're current.
  */
 export function WatchPager({
@@ -159,42 +161,48 @@ export function WatchPager({
   ];
 
   return (
-    <View style={styles.container}>
-      <GestureDetector gesture={pan}>
-        <View style={StyleSheet.absoluteFill}>
-          {pages.map(({ item, slot }) => (
-            <Slot
-              key={feedItemKey(item)}
-              slot={slot}
-              index={base + slot}
-              width={width}
-              position={position}>
-              {item.type === 'vod' ? (
-                <VodPage
-                  video={item.video}
-                  active={slot === 0 && focused}
-                  previewing={slot !== 0 && focused && feedItemKey(item) === revealingKey}
-                  onEnded={hasNext ? goNext : undefined}
-                  onError={onError}
-                  onPlaying={onPlaying}
-                  onUpdate={onUpdateVod}
-                  onReported={() => onHideItem(feedItemKey(item))}
-                  onBlocked={onHideUser}
-                />
-              ) : (
-                <LivePage
-                  stream={item.stream}
-                  active={slot === 0 && focused}
-                  onError={onError}
-                  onReported={() => onHideItem(feedItemKey(item))}
-                  onBlocked={onHideUser}
-                />
-              )}
-            </Slot>
-          ))}
-        </View>
-      </GestureDetector>
-    </View>
+    <>
+      <View style={styles.container}>
+        <GestureDetector gesture={pan}>
+          <View style={StyleSheet.absoluteFill}>
+            {pages.map(({ item, slot }) => (
+              <Slot
+                key={feedItemKey(item)}
+                slot={slot}
+                index={base + slot}
+                width={width}
+                position={position}>
+                {item.type === 'vod' ? (
+                  <VodPage
+                    video={item.video}
+                    active={slot === 0 && focused}
+                    previewing={slot !== 0 && focused && feedItemKey(item) === revealingKey}
+                    onEnded={hasNext ? goNext : undefined}
+                    onError={onError}
+                    onPlaying={onPlaying}
+                    onUpdate={onUpdateVod}
+                  />
+                ) : (
+                  <LivePage
+                    stream={item.stream}
+                    active={slot === 0 && focused}
+                    onError={onError}
+                  />
+                )}
+              </Slot>
+            ))}
+          </View>
+        </GestureDetector>
+      </View>
+
+      <ItemMenu
+        // Fresh per item, so nothing carries over from one video's ⋯ to the next.
+        key={currentKey}
+        item={current}
+        onReported={() => onHideItem(currentKey)}
+        onBlocked={onHideUser}
+      />
+    </>
   );
 }
 

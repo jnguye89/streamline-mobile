@@ -27,6 +27,8 @@ export default function RootLayout() {
             <RotateIntro onReady={onIntroReady} play={splashDone}>
               <Stack screenOptions={{ headerShown: false }}>
                 {/* Declared here, not inside the screens, so the opening animation already uses them. */}
+                {/* Watch and Yap swap in place rather than sliding, like switching modes. */}
+                <Stack.Screen name="yap" options={{ animation: 'fade' }} />
                 <Stack.Screen name="profile/index" options={ProfileScreenOptions} />
                 <Stack.Screen name="profile/[id]" options={ProfileScreenOptions} />
                 <Stack.Screen

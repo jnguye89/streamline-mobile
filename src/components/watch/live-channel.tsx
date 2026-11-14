@@ -11,7 +11,7 @@ type LiveChannelProps = {
 
 /** The host video for one live stream, joined over Agora while mounted. */
 export function LiveChannel({ stream, onError }: LiveChannelProps) {
-  const { hostUids, verticalUids } = useLiveChannel(stream.channelName, onError);
+  const { hostUids } = useLiveChannel(stream.channelName, onError);
 
   if (hostUids.length === 0) {
     return (
@@ -21,9 +21,8 @@ export function LiveChannel({ stream, onError }: LiveChannelProps) {
     );
   }
 
-  // Co-hosts share the screen side by side, like the tiles on the web watch page. Like VODs,
-  // horizontal video fills its tile (RenderModeHidden crops the overflow) and vertical video
-  // fits inside it, as does anything whose shape isn't known yet.
+  // Co-hosts share the space between the side bars, like the tiles on the web watch page. Like
+  // VODs, every video keeps its own shape and fits inside its tile, never cropped.
   // No `connection` prop: that switches the view to setupRemoteVideoEx, which only binds to
   // channels joined with joinChannelEx — with a plain joinChannel the video never draws.
   return (
@@ -32,11 +31,7 @@ export function LiveChannel({ stream, onError }: LiveChannelProps) {
         <RtcSurfaceView
           key={uid}
           style={styles.host}
-          canvas={{
-            uid,
-            renderMode:
-              verticalUids[uid] === false ? RenderModeType.RenderModeHidden : RenderModeType.RenderModeFit,
-          }}
+          canvas={{ uid, renderMode: RenderModeType.RenderModeFit }}
         />
       ))}
     </View>

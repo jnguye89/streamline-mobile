@@ -1,9 +1,8 @@
 import { useEvent, useEventListener } from 'expo';
 import { Image } from 'expo-image';
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useVideoPlayer, type VideoPlayer, type VideoThumbnail, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import {
   Directions,
   GestureDetector,
@@ -12,28 +11,20 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ProfileButtonSize } from '@/components/profile-button';
 import { ThemedText } from '@/components/themed-text';
-import { OnVideoShadow } from '@/components/user-mark';
-import { ContentMenuButton } from '@/components/watch/content-menu-button';
-import { HeartBurst, LikeColor } from '@/components/watch/heart-burst';
-import { OwnerAvatar } from '@/components/watch/owner-avatar';
+import { HeartBurst } from '@/components/watch/heart-burst';
+import { likeVod, VodStats } from '@/components/watch/item-bars';
+import { SideBarWidth } from '@/components/watch/side-bars';
 import { VideoControls } from '@/components/watch/video-controls';
 import { Spacing } from '@/constants/theme';
-import { addLike, addView, type Vod } from '@/data/videos';
+import { addView, type Vod } from '@/data/videos';
 import { useOpenProfile } from '@/hooks/use-open-profile';
-import { formatCount } from '@/lib/format-count';
 
 // How long the controls stay up after the last tap while the video plays.
 const CONTROLS_HIDE_MS = 3000;
 // Size cap for the still frame shown over a video until it's visibly playing.
 const POSTER_MAX_SIZE = 1280;
-
-// Orientation already measured from a frame, by video id, so a page that mounts again — when
-// you swipe back to it, say — fits right away.
-const measuredVertical = new Map<number, boolean>();
 
 type VodPageProps = {
   video: Vod;
@@ -46,13 +37,12 @@ type VodPageProps = {
   onError: () => void;
   onPlaying: () => void;
   onUpdate: (patch: Partial<Vod>) => void;
-  /** Reported: take this video out of the feed. */
-  onReported: () => void;
-  /** Blocked its owner: take everything of theirs out of the feed. */
-  onBlocked: (userId: string) => void;
 };
 
-/** One video in the feed: its own player plus the stats that belong to it. */
+/**
+ * One video in the feed: its own player, controls and double-tap like, plus its views, owner
+ * and likes in the side bars, which slide with it. The ⋯ stays put (see ItemMenu).
+ */
 export function VodPage({
   video,
   active,
@@ -61,10 +51,7 @@ export function VodPage({
   onError,
   onPlaying,
   onUpdate,
-  onReported,
-  onBlocked,
 }: VodPageProps) {
-  const insets = useSafeAreaInsets();
   const player = useVideoPlayer(video.src, (p) => {
     // Browsers only allow autoplay with sound off; native platforms autoplay unmuted.
     p.muted = Platform.OS === 'web';
@@ -157,47 +144,21 @@ export function VodPage({
 
   const { status } = useEvent(player, 'statusChange', { status: player.status });
 
-  // Horizontal videos fill the screen; vertical ones fit inside it rather than being cropped
-  // to a sliver. The track size arrives with the source, with no extra download, so it sets
-  // the shape first. It ignores the rotation flag phones record vertical video with, though,
-  // so the first-frame poster (which has rotation applied, but costs its own request for the
-  // frame) has the final say. Until either is known, fit rather than risk zooming.
-  const [trackVertical, setTrackVertical] = useState<boolean | null>(null);
-  const onTrackSize = ({ width, height }: { width: number; height: number }) => {
-    if (width > 0 && height > 0) setTrackVertical(height > width);
-  };
-  useEventListener(player, 'sourceLoad', ({ availableVideoTracks }) => {
-    if (availableVideoTracks[0]) onTrackSize(availableVideoTracks[0].size);
-  });
-  useEventListener(player, 'videoTrackChange', ({ videoTrack }) => {
-    if (videoTrack) onTrackSize(videoTrack.size);
-  });
-
   useEffect(() => {
     if (status !== 'readyToPlay' || poster !== null) return;
     let cancelled = false;
     player
       .generateThumbnailsAsync(0, { maxWidth: POSTER_MAX_SIZE, maxHeight: POSTER_MAX_SIZE })
       .then(([frame]) => {
-        if (!frame) return;
-        measuredVertical.set(video.id, frame.height > frame.width);
-        if (!cancelled) setPoster(frame);
+        if (frame && !cancelled) setPoster(frame);
       })
       .catch((e) => console.warn('Couldn’t capture video frame:', e));
     return () => {
       cancelled = true;
     };
-  }, [player, status, poster, video.id]);
-  const isVertical = poster
-    ? poster.height > poster.width
-    : (measuredVertical.get(video.id) ?? trackVertical);
-  const contentFit = isVertical === false ? 'cover' : 'contain';
+  }, [player, status, poster]);
 
-  const onLike = () => {
-    if (video.liked) return;
-    onUpdate({ liked: true, likeCount: video.likeCount + 1 });
-    addLike(video.id).catch(() => {});
-  };
+  const onLike = () => likeVod(video, onUpdate);
 
   // Double tap anywhere on the video likes it. Already liked, it just shows the heart again —
   // it never unlikes, and never counts twice.
@@ -252,8 +213,10 @@ export function VodPage({
         // starts. A fresh view for the same player (and its buffer) draws reliably.
         key={playing ? 'playing' : 'idle'}
         player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit={contentFit}
+        style={styles.video}
+        // Between the side bars, every video keeps its own shape: horizontal video fills the
+        // space (about 16:9 on an iPhone) and anything else fits inside it, never cropped.
+        contentFit="contain"
         // Android: neighboring "cover" views misplace their video on the default SurfaceView,
         // and a TextureView also follows the pager's swipe transform. Ignored on iOS.
         surfaceType="textureView"
@@ -262,8 +225,8 @@ export function VodPage({
       {poster && !(playing && revealed) && (
         <Image
           source={poster}
-          style={StyleSheet.absoluteFill}
-          contentFit={contentFit}
+          style={styles.video}
+          contentFit="contain"
           pointerEvents="none"
         />
       )}
@@ -276,80 +239,15 @@ export function VodPage({
         <VideoControls player={player} onInteract={() => setLastInteraction(Date.now())} />
       )}
 
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.topBar,
-          {
-            paddingTop: insets.top + Spacing.three,
-            paddingLeft: insets.left + Spacing.three,
-            // Leave the top-right corner to the profile button.
-            paddingRight: insets.right + Spacing.three + ProfileButtonSize + Spacing.two,
-          },
-        ]}>
-        {status === 'error' && (
+      {status === 'error' && (
+        <View pointerEvents="none" style={styles.errorRow}>
           <ThemedText type="smallBold" style={styles.onVideo}>
             This video couldn&apos;t be played.
           </ThemedText>
-        )}
-        {active && (
-          <ContentMenuButton
-            target={{ videoId: video.id }}
-            ownerId={video.user}
-            noun="video"
-            onReported={onReported}
-            onBlocked={onBlocked}
-          />
-        )}
-      </View>
-
-      {/* The bottom row belongs to the controls' progress bar while it's up, so the owner and
-          counts step aside until the controls hide again. */}
-      {!(active && controlsVisible) && (
-        <>
-          <View
-            pointerEvents="box-none"
-            style={[
-              styles.bottomRow,
-              { left: insets.left + Spacing.three, bottom: insets.bottom + Spacing.three },
-            ]}>
-            <Stat
-              icon={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
-              label={formatCount(video.viewCount)}
-              accessibilityLabel={`${video.viewCount} views`}
-            />
-          </View>
-
-          <View
-            pointerEvents="box-none"
-            style={[
-              styles.bottomRow,
-              styles.bottomCenter,
-              { bottom: insets.bottom + Spacing.three },
-            ]}>
-            <OwnerAvatar ownerId={video.user} />
-          </View>
-
-          <View
-            pointerEvents="box-none"
-            style={[
-              styles.bottomRow,
-              { right: insets.right + Spacing.three, bottom: insets.bottom + Spacing.three },
-            ]}>
-            <Stat
-            icon={
-              video.liked
-                ? { ios: 'heart.fill', android: 'favorite', web: 'favorite' }
-                : { ios: 'heart', android: 'favorite_border', web: 'favorite_border' }
-            }
-            iconColor={video.liked ? LikeColor : undefined}
-            label={formatCount(video.likeCount)}
-            accessibilityLabel={video.liked ? 'Already liked' : 'Like'}
-            onPress={video.liked ? undefined : onLike}
-            />
-          </View>
-        </>
+        </View>
       )}
+
+      <VodStats video={video} onUpdate={onUpdate} />
 
       {bursts.map((burst) => (
         <HeartBurst
@@ -373,71 +271,26 @@ function seekTo(player: VideoPlayer, time: number) {
   player.currentTime = time;
 }
 
-type StatProps = {
-  icon: SymbolViewProps['name'];
-  iconColor?: string;
-  label: string;
-  accessibilityLabel: string;
-  onPress?: () => void;
-};
-
-function Stat({ icon, iconColor = '#ffffff', label, accessibilityLabel, onPress }: StatProps) {
-  return (
-    <Pressable
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={accessibilityLabel}
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => [styles.stat, pressed && styles.pressed]}>
-      <SymbolView name={icon} tintColor={iconColor} size={18} />
-      <ThemedText type="smallBold" style={styles.onVideo}>
-        {label}
-      </ThemedText>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   page: {
     flex: 1,
     backgroundColor: '#000000',
   },
-  topBar: {
+  video: {
+    ...StyleSheet.absoluteFill,
+    left: SideBarWidth,
+    right: SideBarWidth,
+  },
+  errorRow: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    top: Spacing.three,
+    left: SideBarWidth,
+    right: SideBarWidth,
     alignItems: 'center',
-    gap: Spacing.three,
-  },
-  bottomRow: {
-    position: 'absolute',
-    height: ProfileButtonSize,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  bottomCenter: {
-    left: 0,
-    right: 0,
-    justifyContent: 'center',
-  },
-  stat: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    // No backdrop, like the profile icons; the shadow keeps the icon readable on bright video.
-    ...OnVideoShadow,
   },
   onVideo: {
     color: '#ffffff',
     textShadowColor: 'rgba(0,0,0,0.6)',
     textShadowRadius: 4,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

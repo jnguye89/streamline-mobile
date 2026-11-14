@@ -4,9 +4,11 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
 import { GoLiveButton } from '@/components/go-live-button';
+import { ModeButton } from '@/components/mode-button';
 import { ProfileButton } from '@/components/profile-button';
 import { useIntroDone } from '@/components/rotate-intro';
 import { ThemedText } from '@/components/themed-text';
+import { StoreButton } from '@/components/watch/store-button';
 import { WatchPager } from '@/components/watch/watch-pager';
 import { Spacing } from '@/constants/theme';
 import { useWatchFeed } from '@/hooks/use-watch-feed';
@@ -29,7 +31,9 @@ export default function WatchScreen() {
       )}
 
       <GoLiveButton />
+      <ModeButton to="yap" />
       <ProfileButton />
+      <StoreButton />
     </View>
   );
 }

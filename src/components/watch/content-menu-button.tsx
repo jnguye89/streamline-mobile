@@ -1,7 +1,7 @@
-import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
+import { SkriinIcon } from '@/components/skriin-icon';
 import { OnVideoShadow } from '@/components/user-mark';
 import { blockUser, report, ReportReasons, type ReportTarget } from '@/data/moderation';
 import { useAuthActions } from '@/hooks/use-auth-actions';
@@ -100,11 +100,7 @@ export function ContentMenuButton({ target, ownerId, noun, onReported, onBlocked
       hitSlop={8}
       onPress={open}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <SymbolView
-        name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }}
-        tintColor="#ffffff"
-        size={24}
-      />
+      <SkriinIcon name="more" size={27} />
     </Pressable>
   );
 }

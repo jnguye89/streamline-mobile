@@ -42,13 +42,25 @@ export async function prepareStream(channelName: string): Promise<BroadcastToken
   return token as BroadcastToken;
 }
 
-/** Marks the stream live (starting recording and any restreams). */
-export async function publishStream(channelName: string, multistream: RestreamPlatform[]) {
+/**
+ * Marks the stream live (starting recording and any restreams). `guestUids` are podcast guests
+ * already on the call, shown beside the host in the restreams.
+ */
+export async function publishStream(
+  channelName: string,
+  multistream: RestreamPlatform[],
+  guestUids: number[] = []
+) {
   return call<{ multistream?: { platform: RestreamPlatform; status: RestreamStatus; error?: string }[] }>(
     '/stream/publish',
     'PUT',
-    { channelName, multistream }
+    { channelName, multistream, guestUids }
   );
+}
+
+/** Re-tiles the restreams: the host, then these podcast guests side by side, in this order. */
+export async function updateStreamLayout(channelName: string, guestUids: number[]) {
+  await call('/stream/layout', 'PUT', { channelName, guestUids });
 }
 
 /** Keeps the stream listed as live; the API drops it ~15s after the last heartbeat. */

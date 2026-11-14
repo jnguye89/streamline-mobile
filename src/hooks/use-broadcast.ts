@@ -15,10 +15,13 @@ import {
   type RestreamStatus,
   sendHeartbeat,
   unpublishStream,
+  updateStreamLayout,
 } from '@/data/streams';
 import { getAgoraEngine } from '@/lib/agora-engine';
 
 const HEARTBEAT_MS = 10_000;
+/** Joins and leaves within this window go to the restreams as one layout change. */
+const LAYOUT_DEBOUNCE_MS = 500;
 
 export type BroadcastPhase = 'preparing' | 'ready' | 'starting' | 'live' | 'ending' | 'failed';
 
@@ -38,10 +41,30 @@ export function useBroadcast() {
     { platform: RestreamPlatform; status: RestreamStatus; error?: string }[]
   >([]);
   const [attempt, setAttempt] = useState(0);
+  // Podcast guests: who's in the channel with us, and our own ids for calling them in.
+  const [session, setSession] = useState<{ appId: string; agoraUid: number } | null>(null);
+  const [remoteUids, setRemoteUids] = useState<number[]>([]);
 
   const engine = useRef<IRtcEngine | null>(null);
   const live = useRef(false);
+  const onCall = useRef(false);
+  /** The guest line-up the restreams last heard about, to send only real changes. */
+  const sentLayout = useRef<string | null>(null);
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  /**
+   * Camera and mic go out while live or while guests are on a call (they need to see and hear
+   * us before the stream starts); guests are only received during a call.
+   */
+  const applyMedia = (rtc: IRtcEngine) => {
+    const send = live.current || onCall.current;
+    rtc.updateChannelMediaOptions({
+      publishCameraTrack: send,
+      publishMicrophoneTrack: send,
+      autoSubscribeAudio: onCall.current,
+      autoSubscribeVideo: onCall.current,
+    });
+  };
 
   const stopHeartbeat = () => {
     if (heartbeat.current) clearInterval(heartbeat.current);
@@ -53,6 +76,14 @@ export function useBroadcast() {
     const handler: IRtcEngineEventHandler = {
       onJoinChannelSuccess: (connection) => {
         if (connection.channelId === channelName && !cancelled) setPhase('ready');
+      },
+      onUserJoined: (connection, remoteUid) => {
+        if (connection.channelId !== channelName || cancelled) return;
+        setRemoteUids((uids) => (uids.includes(remoteUid) ? uids : [...uids, remoteUid]));
+      },
+      onUserOffline: (connection, remoteUid) => {
+        if (connection.channelId !== channelName || cancelled) return;
+        setRemoteUids((uids) => uids.filter((uid) => uid !== remoteUid));
       },
       onError: (err, msg) => console.warn('Agora error:', err, msg),
     };
@@ -74,6 +105,7 @@ export function useBroadcast() {
 
         const rtc = getAgoraEngine(token.appId);
         engine.current = rtc;
+        setSession({ appId: token.appId, agoraUid: token.agoraUid });
         rtc.registerEventHandler(handler);
         // The app is landscape-only, so send landscape video at the web page's target size.
         rtc.setVideoEncoderConfiguration({
@@ -108,6 +140,8 @@ export function useBroadcast() {
     return () => {
       cancelled = true;
       stopHeartbeat();
+      onCall.current = false;
+      setRemoteUids([]);
       if (live.current) {
         live.current = false;
         unpublishStream(channelName).catch((e) => console.warn('Couldn’t end the stream:', e));
@@ -124,6 +158,21 @@ export function useBroadcast() {
     };
   }, [channelName, attempt]);
 
+  // Guests coming and going while live: re-tile the restreams to match this screen.
+  useEffect(() => {
+    if (phase !== 'live') return;
+    const lineup = remoteUids.join(',');
+    if (lineup === sentLayout.current) return;
+    const timer = setTimeout(() => {
+      sentLayout.current = lineup;
+      updateStreamLayout(channelName, remoteUids).catch((e) => {
+        sentLayout.current = null; // Try again on the next change.
+        console.warn('Couldn’t update the stream layout:', e);
+      });
+    }, LAYOUT_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [phase, remoteUids, channelName]);
+
   const retry = () => {
     setError(null);
     setPhase('preparing');
@@ -136,9 +185,10 @@ export function useBroadcast() {
     setPhase('starting');
     setError(null);
     try {
-      rtc.updateChannelMediaOptions({ publishCameraTrack: true, publishMicrophoneTrack: true });
-      const response = await publishStream(channelName, platforms);
       live.current = true;
+      applyMedia(rtc);
+      const response = await publishStream(channelName, platforms, remoteUids);
+      sentLayout.current = remoteUids.join(',');
       setRestreams(response.multistream ?? []);
       setLiveSince(Date.now());
       setPhase('live');
@@ -149,7 +199,8 @@ export function useBroadcast() {
       heartbeat.current = setInterval(beat, HEARTBEAT_MS);
     } catch (e) {
       console.warn('Going live failed:', e);
-      rtc.updateChannelMediaOptions({ publishCameraTrack: false, publishMicrophoneTrack: false });
+      live.current = false;
+      applyMedia(rtc);
       setError('Going live failed. Check your connection and try again.');
       setPhase('ready');
     }
@@ -161,8 +212,9 @@ export function useBroadcast() {
     if (!live.current) return undefined;
     setPhase('ending');
     stopHeartbeat();
-    rtc?.updateChannelMediaOptions({ publishCameraTrack: false, publishMicrophoneTrack: false });
     live.current = false;
+    sentLayout.current = null;
+    if (rtc) applyMedia(rtc);
     setLiveSince(null);
     setRestreams([]);
     try {
@@ -177,6 +229,13 @@ export function useBroadcast() {
     }
   };
 
+  /** Turns call mode on while anyone is invited or in the channel, off once they've all gone. */
+  const setCallActive = (active: boolean) => {
+    if (onCall.current === active) return;
+    onCall.current = active;
+    if (engine.current) applyMedia(engine.current);
+  };
+
   const switchCamera = () => engine.current?.switchCamera();
 
   const toggleMute = () => {
@@ -186,6 +245,10 @@ export function useBroadcast() {
   };
 
   return {
+    channelName,
+    session,
+    remoteUids,
+    setCallActive,
     phase,
     error,
     liveSince,

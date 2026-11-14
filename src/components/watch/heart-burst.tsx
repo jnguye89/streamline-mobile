@@ -14,7 +14,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 const SIZE = 96;
 
 /** The red used for anything "liked": this burst and the filled like icon. */
-export const LikeColor = '#FF3B5C';
+export const LikeColor = '#EF1B53';
 
 type HeartBurstProps = {
   /** Where the double tap landed, in the page's coordinates. */

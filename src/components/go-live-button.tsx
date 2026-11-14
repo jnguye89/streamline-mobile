@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
 import { ProfileButtonSize } from '@/components/profile-button';
+import { SkriinIcon } from '@/components/skriin-icon';
 import { OnVideoShadow } from '@/components/user-mark';
 import { BarPosition, BarSlot } from '@/components/watch/side-bars';
 import { useAuthActions } from '@/hooks/use-auth-actions';
@@ -24,11 +24,7 @@ export function GoLiveButton() {
         disabled={isLoading}
         onPress={user ? () => router.push('/go-live') : signIn}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-        <SymbolView
-          name={{ ios: 'video', android: 'videocam', web: 'videocam' }}
-          tintColor="#ffffff"
-          size={26}
-        />
+        <SkriinIcon name="go_live" size={27} />
       </Pressable>
     </BarSlot>
   );

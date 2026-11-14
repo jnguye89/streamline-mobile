@@ -1,6 +1,6 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { SkriinIcon, type SkriinIconName } from '@/components/skriin-icon';
 import { ThemedText } from '@/components/themed-text';
 import { OnVideoShadow } from '@/components/user-mark';
 import { ContentMenuButton } from '@/components/watch/content-menu-button';
@@ -71,7 +71,7 @@ export function VodStats({
     <>
       <BarSlot side="left" bottom={BarPosition.statFromBottom}>
         <Stat
-          icon={{ ios: 'eye', android: 'visibility', web: 'visibility' }}
+          icon="eye"
           label={formatCount(video.viewCount)}
           accessibilityLabel={`${video.viewCount} views`}
         />
@@ -82,11 +82,7 @@ export function VodStats({
       </BarSlot>
       <BarSlot side="right" bottom={BarPosition.statFromBottom}>
         <Stat
-          icon={
-            video.liked
-              ? { ios: 'heart.fill', android: 'favorite', web: 'favorite' }
-              : { ios: 'heart', android: 'favorite_border', web: 'favorite_border' }
-          }
+          icon={video.liked ? 'heart_filled' : 'heart'}
           iconColor={video.liked ? LikeColor : undefined}
           label={formatCount(video.likeCount)}
           accessibilityLabel={video.liked ? 'Already liked' : 'Like'}
@@ -98,7 +94,7 @@ export function VodStats({
 }
 
 type StatProps = {
-  icon: SymbolViewProps['name'];
+  icon: SkriinIconName;
   iconColor?: string;
   label: string;
   accessibilityLabel: string;
@@ -114,7 +110,7 @@ function Stat({ icon, iconColor = '#ffffff', label, accessibilityLabel, onPress 
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.stat, pressed && styles.pressed]}>
-      <SymbolView name={icon} tintColor={iconColor} size={22} />
+      <SkriinIcon name={icon} color={iconColor} size={21} />
       <ThemedText type="smallBold" style={styles.label}>
         {label}
       </ThemedText>

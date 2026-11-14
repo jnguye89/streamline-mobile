@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
+import { SkriinIcon } from '@/components/skriin-icon';
 import { ThemedText } from '@/components/themed-text';
 import { colorFor } from '@/components/watch/owner-avatar';
 import { Spacing } from '@/constants/theme';
@@ -93,11 +93,7 @@ export function ProfileIdentity({ userId, name, picture, editable }: ProfileIden
             </View>
           )}
           <View style={[styles.badge, { backgroundColor: theme.tint, borderColor: theme.background }]}>
-            <SymbolView
-              name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
-              tintColor={theme.onTint}
-              size={8}
-            />
+            <SkriinIcon name="edit" color={theme.onTint} size={9} />
           </View>
         </Pressable>
       ) : (

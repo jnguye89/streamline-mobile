@@ -4,6 +4,7 @@ import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { SkriinIcon } from '@/components/skriin-icon';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import type { Vod } from '@/data/videos';
@@ -76,11 +77,7 @@ export function VideoTile({ video, width, playing, onToggle }: VideoTileProps) {
       {!playing && status !== 'error' && (
         <View style={styles.center} pointerEvents="none">
           <View style={styles.playBadge}>
-            <SymbolView
-              name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
-              tintColor="#ffffff"
-              size={20}
-            />
+            <SkriinIcon name="play" size={21} />
           </View>
         </View>
       )}
@@ -104,21 +101,13 @@ export function VideoTile({ video, width, playing, onToggle }: VideoTileProps) {
 
       <View style={styles.stats} pointerEvents="none">
         <View style={styles.chip}>
-          <SymbolView
-            name={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
-            tintColor="#ffffff"
-            size={14}
-          />
+          <SkriinIcon name="eye" size={14} />
           <ThemedText type="small" style={styles.onVideo}>
             {formatCount(video.viewCount)}
           </ThemedText>
         </View>
         <View style={styles.chip}>
-          <SymbolView
-            name={{ ios: 'heart.fill', android: 'favorite', web: 'favorite' }}
-            tintColor="#ffffff"
-            size={14}
-          />
+          <SkriinIcon name="heart_filled" size={14} />
           <ThemedText type="small" style={styles.onVideo}>
             {formatCount(video.likeCount)}
           </ThemedText>

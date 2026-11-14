@@ -1,6 +1,6 @@
-import { SymbolView } from 'expo-symbols';
 import { StyleSheet } from 'react-native';
 
+import { SkriinIcon } from '@/components/skriin-icon';
 import { ThemedText } from '@/components/themed-text';
 
 // Picked by hashing a user id, so each person keeps the same color everywhere they appear:
@@ -25,13 +25,7 @@ export function UserMark({ name }: { name: string | null | undefined }) {
       </ThemedText>
     );
   }
-  return (
-    <SymbolView
-      name={{ ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' }}
-      tintColor="#ffffff"
-      size={32}
-    />
-  );
+  return <SkriinIcon name="person" size={27} />;
 }
 
 /**

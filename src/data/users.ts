@@ -97,3 +97,31 @@ export function isDefaultAuth0Avatar(url: string) {
   } catch {}
   return decoded.includes('cdn.auth0.com/avatars/');
 }
+
+export type UserSearchResult = {
+  auth0UserId: string;
+  username: string;
+};
+
+/**
+ * People whose username contains `query` (`GET /user/search`). The API leaves out anyone the
+ * signed-in user has blocked or been blocked by.
+ */
+export async function searchUsers(query: string, signal?: AbortSignal): Promise<UserSearchResult[]> {
+  const res = await apiFetch(`/user/search?q=${encodeURIComponent(query)}`, { signal });
+  if (!res.ok) throw new Error(`GET /user/search failed (${res.status}): ${await res.text()}`);
+  const users: UserSearchResult[] = await res.json();
+  return users.filter((u) => u.username);
+}
+
+/**
+ * The Agora user id calls use for someone (`agoraUserId` on their public profile), or null if
+ * they can't be found or don't have one yet.
+ */
+export async function getAgoraUserId(auth0UserId: string): Promise<number | null> {
+  const res = await apiFetch(`/user/auth0/${encodeURIComponent(auth0UserId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GET /user/auth0 failed (${res.status}): ${await res.text()}`);
+  const user: { agoraUserId?: number | null } = await res.json();
+  return user.agoraUserId ?? null;
+}

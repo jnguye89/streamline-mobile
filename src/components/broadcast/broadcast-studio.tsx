@@ -1,13 +1,15 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
-import { RenderModeType, RtcSurfaceView, VideoSourceType } from 'react-native-agora';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GuestTiles } from '@/components/broadcast/guest-tiles';
+import { PeoplePicker } from '@/components/broadcast/people-picker';
+import { PodcastStage } from '@/components/broadcast/podcast-stage';
 import { ModeButton } from '@/components/mode-button';
+import { SkriinIcon, type SkriinIconName } from '@/components/skriin-icon';
 import { ThemedText } from '@/components/themed-text';
 import { BarPosition, SideBarWidth } from '@/components/watch/side-bars';
 import { OnVideoShadow } from '@/components/user-mark';
@@ -19,7 +21,9 @@ import {
   type RestreamPlatform,
   RestreamTargets,
 } from '@/data/streams';
+import type { UserSearchResult } from '@/data/users';
 import { useBroadcast } from '@/hooks/use-broadcast';
+import { usePodcastCalls } from '@/hooks/use-podcast-calls';
 
 /**
  * Going live from the phone camera, like streamline-ui's stream page minus capture cards,
@@ -50,6 +54,33 @@ export function BroadcastStudio() {
 
   const goLive = () => broadcast.goLive(selected);
 
+  // Podcast guests: picked in the people search, then rung into this broadcast's channel.
+  const [showPeople, setShowPeople] = useState(false);
+  const [picked, setPicked] = useState<UserSearchResult[]>([]);
+  const calls = usePodcastCalls({
+    session: broadcast.session,
+    channelName: broadcast.channelName,
+    remoteUids: broadcast.remoteUids,
+  });
+  // Send and receive video while anyone's invited, from the first ring until the last leaves.
+  const { setCallActive } = broadcast;
+  const callActive = calls.guests.length > 0;
+  useEffect(() => {
+    setCallActive(callActive);
+  }, [callActive, setCallActive]);
+
+  // Labels for guests on the stage; guests still being rung wait in the tiles on the right.
+  const guestNames = new Map(
+    calls.guests.filter((g) => g.agoraUid !== null).map((g) => [g.agoraUid!, g.username])
+  );
+  const waitingGuests = calls.guests.filter((g) => g.status !== 'joined');
+
+  const callPicked = () => {
+    void calls.call(picked);
+    setPicked([]);
+    setShowPeople(false);
+  };
+
   const end = async () => {
     const filename = await broadcast.end();
     if (!filename) return;
@@ -75,25 +106,8 @@ export function BroadcastStudio() {
   };
 
   // Leaving for Watch goes back to it; leaving for Yap swaps the camera for Yap, so going
-  // back from Yap lands on Watch. Live, it asks before ending the stream.
-  const leave = (to: 'watch' | 'yap') => {
-    const go = () => (to === 'yap' ? router.replace('/yap') : router.back());
-    if (!isLive) {
-      go();
-      return;
-    }
-    Alert.alert('End your stream?', 'You’re live right now.', [
-      { text: 'Keep streaming', style: 'cancel' },
-      {
-        text: 'End stream',
-        style: 'destructive',
-        onPress: async () => {
-          await end();
-          go();
-        },
-      },
-    ]);
-  };
+  // back from Yap lands on Watch. Only offered while not live (see below).
+  const leave = (to: 'watch' | 'yap') => (to === 'yap' ? router.replace('/yap') : router.back());
 
   const busy = phase === 'preparing' || phase === 'starting' || phase === 'ending';
 
@@ -103,16 +117,7 @@ export function BroadcastStudio() {
       <Stack.Screen options={{ gestureEnabled: !isLive && phase !== 'starting' }} />
       <StatusBar hidden />
 
-      {phase !== 'failed' && (
-        <RtcSurfaceView
-          style={StyleSheet.absoluteFill}
-          canvas={{
-            uid: 0,
-            sourceType: VideoSourceType.VideoSourceCamera,
-            renderMode: RenderModeType.RenderModeHidden,
-          }}
-        />
-      )}
+      {phase !== 'failed' && <PodcastStage guestUids={broadcast.remoteUids} names={guestNames} />}
 
       <View
         pointerEvents="box-none"
@@ -154,6 +159,14 @@ export function BroadcastStudio() {
               </Pressable>
             );
           })}
+          {phase !== 'failed' && (
+            <IconButton
+              icon="person_add"
+              inverted={showPeople}
+              label="Invite people to a podcast"
+              onPress={() => setShowPeople((open) => !open)}
+            />
+          )}
         </View>
 
         <View style={styles.center} pointerEvents="box-none">
@@ -198,21 +211,15 @@ export function BroadcastStudio() {
           )}
           <View style={[styles.spacer, styles.sideControls]} pointerEvents="box-none">
             <IconButton
-              icon={
-                broadcast.muted
-                  ? { ios: 'mic.slash.fill', android: 'mic_off', web: 'mic_off' }
-                  : { ios: 'mic.fill', android: 'mic', web: 'mic' }
-              }
+              icon={broadcast.muted ? 'mic_off' : 'mic'}
+              // Muted: a white seat with a dark icon, so it reads at a glance.
+              inverted={broadcast.muted}
               label={broadcast.muted ? 'Unmute microphone' : 'Mute microphone'}
               onPress={broadcast.toggleMute}
               disabled={phase === 'failed'}
             />
             <IconButton
-              icon={{
-                ios: 'arrow.triangle.2.circlepath.camera.fill',
-                android: 'flip_camera_ios',
-                web: 'flip_camera_ios',
-              }}
+              icon="flip_camera"
               label="Switch camera"
               onPress={broadcast.switchCamera}
               disabled={phase === 'failed'}
@@ -221,8 +228,38 @@ export function BroadcastStudio() {
         </View>
       </View>
 
-      <ModeButton to="watch" top={BarPosition.first} onPress={() => leave('watch')} />
-      <ModeButton to="yap" top={BarPosition.second} onPress={() => leave('yap')} />
+      {/* The camera screen has no close button: Watch does that job. Hidden while live (and
+          while starting or ending), back once the stream has ended. */}
+      {!isLive && phase !== 'starting' && phase !== 'ending' && (
+        <>
+          <ModeButton to="watch" top={BarPosition.first} onPress={() => leave('watch')} />
+          <ModeButton to="yap" top={BarPosition.second} onPress={() => leave('yap')} />
+        </>
+      )}
+
+      {waitingGuests.length > 0 && (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.guests,
+            { top: insets.top + Spacing.three + IconSeat + Spacing.two, right: insets.right + Spacing.three },
+          ]}>
+          <GuestTiles guests={waitingGuests} onCancel={calls.cancel} />
+        </View>
+      )}
+
+      {showPeople && (
+        <PeoplePicker
+          top={insets.top + Spacing.three}
+          right={insets.right + Spacing.three + IconSeat + Spacing.two}
+          selected={picked}
+          onChangeSelected={setPicked}
+          inCall={calls.guests.map((g) => g.auth0UserId)}
+          canCall={calls.ready}
+          onCall={callPicked}
+          onClose={() => setShowPeople(false)}
+        />
+      )}
     </View>
   );
 }
@@ -249,21 +286,31 @@ function LiveBadge({ since }: { since: number }) {
 }
 
 type IconButtonProps = {
-  icon: SymbolViewProps['name'];
+  icon: SkriinIconName;
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** White seat, dark icon. */
+  inverted?: boolean;
 };
 
-function IconButton({ icon, label, onPress, disabled }: IconButtonProps) {
+const IconSeat = 48;
+
+/** A 26 pt icon on a 48 pt round seat. */
+function IconButton({ icon, label, onPress, disabled, inverted }: IconButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, disabled && styles.disabled, pressed && styles.pressed]}>
-      <SymbolView name={icon} tintColor="#ffffff" size={24} />
+      style={({ pressed }) => [
+        styles.iconButton,
+        inverted && styles.iconButtonInverted,
+        disabled && styles.disabled,
+        pressed && styles.pressed,
+      ]}>
+      <SkriinIcon name={icon} size={26} color={inverted ? '#17181C' : '#ffffff'} />
     </Pressable>
   );
 }
@@ -272,6 +319,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: '#000000',
+  },
+  guests: {
+    position: 'absolute',
   },
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -307,12 +357,15 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: IconSeat,
+    height: IconSeat,
+    borderRadius: IconSeat / 2,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  iconButtonInverted: {
+    backgroundColor: '#ffffff',
   },
   liveBadge: {
     paddingHorizontal: Spacing.two,

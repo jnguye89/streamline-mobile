@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { SkriinIcon } from '@/components/skriin-icon';
 import { OnVideoShadow } from '@/components/user-mark';
 import { BarPosition, BarSlot } from '@/components/watch/side-bars';
 
@@ -32,15 +32,7 @@ export function ModeButton({ to, top = BarPosition.second, onPress }: ModeButton
         accessibilityLabel={to === 'yap' ? 'Yap' : 'Watch'}
         onPress={onPress ?? go}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-        <SymbolView
-          name={
-            to === 'yap'
-              ? { ios: 'waveform', android: 'graphic_eq', web: 'graphic_eq' }
-              : { ios: 'tv', android: 'tv', web: 'tv' }
-          }
-          tintColor="#ffffff"
-          size={26}
-        />
+        <SkriinIcon name={to} size={27} />
       </Pressable>
     </BarSlot>
   );

@@ -1,0 +1,15 @@
+diff --git a/node_modules/agora-react-native-rtm/agora-react-native-rtm.podspec b/node_modules/agora-react-native-rtm/agora-react-native-rtm.podspec
+index 9ccec37..0568008 100755
+--- a/node_modules/agora-react-native-rtm/agora-react-native-rtm.podspec
++++ b/node_modules/agora-react-native-rtm/agora-react-native-rtm.podspec
+@@ -41,7 +41,9 @@ Pod::Spec.new do |s|
+   end
+ 
+   #dependencies start
+-  s.dependency 'AgoraRtm', '2.2.6'
++  # RtmKit only: react-native-agora already brings aosl (through AgoraInfra_iOS), and RTM's
++  # own copy (its RtmBasic subspec) would clash with it.
++  s.dependency 'AgoraRtm/RtmKit', '2.2.6'
+   s.dependency 'AgoraIrisRTM_iOS', '2.2.6-build.1'
+   #dependencies end
+   s.libraries = 'stdc++'

@@ -117,7 +117,13 @@ export function BroadcastStudio() {
       <Stack.Screen options={{ gestureEnabled: !isLive && phase !== 'starting' }} />
       <StatusBar hidden />
 
-      {phase !== 'failed' && <PodcastStage guestUids={broadcast.remoteUids} names={guestNames} />}
+      {phase !== 'failed' && (
+        <PodcastStage
+          ready={broadcast.session !== null}
+          guestUids={broadcast.remoteUids}
+          names={guestNames}
+        />
+      )}
 
       <View
         pointerEvents="box-none"

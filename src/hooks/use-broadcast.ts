@@ -5,6 +5,7 @@ import {
   ClientRoleType,
   type IRtcEngine,
   type IRtcEngineEventHandler,
+  LocalVideoStreamState,
   OrientationMode,
 } from 'react-native-agora';
 
@@ -18,6 +19,7 @@ import {
   updateStreamLayout,
 } from '@/data/streams';
 import { getAgoraEngine } from '@/lib/agora-engine';
+import { announceLive, announceStopped, disconnectRoomEvents } from '@/lib/room-events';
 
 const HEARTBEAT_MS = 10_000;
 /** Joins and leaves within this window go to the restreams as one layout change. */
@@ -86,6 +88,14 @@ export function useBroadcast() {
         setRemoteUids((uids) => uids.filter((uid) => uid !== remoteUid));
       },
       onError: (err, msg) => console.warn('Agora error:', err, msg),
+      // Why our own preview might not draw: capture failing, permissions, the camera in use.
+      // A black preview with this warning is the camera, not the screen: e.g. reason 8 (no
+      // camera, as on the iOS Simulator), 3 (another app has it) or 2 (no permission).
+      onLocalVideoStateChanged: (source, state, reason) => {
+        if (state === LocalVideoStreamState.LocalVideoStreamStateFailed) {
+          console.warn('Camera failed:', { source, reason });
+        }
+      },
     };
 
     (async () => {
@@ -105,7 +115,6 @@ export function useBroadcast() {
 
         const rtc = getAgoraEngine(token.appId);
         engine.current = rtc;
-        setSession({ appId: token.appId, agoraUid: token.agoraUid });
         rtc.registerEventHandler(handler);
         // The app is landscape-only, so send landscape video at the web page's target size.
         rtc.setVideoEncoderConfiguration({
@@ -114,6 +123,10 @@ export function useBroadcast() {
           orientationMode: OrientationMode.OrientationModeFixedLandscape,
         });
         rtc.startPreview();
+        // Only now can camera views draw: a RtcSurfaceView hands itself to the engine once, on
+        // mount, and if the engine didn't exist yet (nothing watched live before coming here)
+        // that's silently dropped for good. The stage waits for this before mounting them.
+        setSession({ appId: token.appId, agoraUid: token.agoraUid });
         const result = rtc.joinChannel(token.rtcToken, channelName, token.agoraUid, {
           clientRoleType: ClientRoleType.ClientRoleBroadcaster,
           channelProfile: ChannelProfileType.ChannelProfileLiveBroadcasting,
@@ -142,9 +155,14 @@ export function useBroadcast() {
       stopHeartbeat();
       onCall.current = false;
       setRemoteUids([]);
+      setSession(null);
       if (live.current) {
         live.current = false;
         unpublishStream(channelName).catch((e) => console.warn('Couldn’t end the stream:', e));
+        // Give the notice a moment to go out before the socket closes.
+        void announceStopped(channelName).then(() => setTimeout(disconnectRoomEvents, 2_000));
+      } else {
+        disconnectRoomEvents();
       }
       const rtc = engine.current;
       if (rtc) {
@@ -189,6 +207,8 @@ export function useBroadcast() {
       applyMedia(rtc);
       const response = await publishStream(channelName, platforms, remoteUids);
       sentLayout.current = remoteUids.join(',');
+      // Podcast guests (and anyone else on the call) see that they're now being streamed.
+      void announceLive(channelName);
       setRestreams(response.multistream ?? []);
       setLiveSince(Date.now());
       setPhase('live');
@@ -215,6 +235,7 @@ export function useBroadcast() {
     live.current = false;
     sentLayout.current = null;
     if (rtc) applyMedia(rtc);
+    void announceStopped(channelName);
     setLiveSince(null);
     setRestreams([]);
     try {

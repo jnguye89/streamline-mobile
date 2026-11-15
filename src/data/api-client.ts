@@ -16,6 +16,11 @@ export function setAccessTokenProvider(provider: AccessTokenProvider) {
   getAccessToken = provider;
 }
 
+/** The signed-in user's access token, or null when signed out. */
+export function getApiAccessToken(): Promise<string | null> {
+  return getAccessToken();
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await getAccessToken();
   const headers = new Headers(init.headers);

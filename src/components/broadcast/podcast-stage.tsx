@@ -4,7 +4,15 @@ import { RenderModeType, RtcSurfaceView, VideoSourceType } from 'react-native-ag
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 
+const LocalCamera = {
+  uid: 0,
+  sourceType: VideoSourceType.VideoSourceCamera,
+  renderMode: RenderModeType.RenderModeHidden,
+};
+
 type Props = {
+  /** Whether the engine is up and previewing; camera views mounted before that never draw. */
+  ready: boolean;
   /** Guests in the channel, in the order they joined. */
   guestUids: number[];
   /** Usernames by Agora uid, for the labels; unknown guests go unlabelled. */
@@ -16,11 +24,17 @@ type Props = {
  * side, tiled the same way the API tiles the restreams (sideBySideLayout): one row for up to
  * three people, two rows (three on top) for four or five, host first.
  */
-export function PodcastStage({ guestUids, names }: Props) {
+export function PodcastStage({ ready, guestUids, names }: Props) {
+  if (!ready) return <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none" />;
+
+  // Alone: our camera straight on the screen, as before podcasts; tiles only once someone joins.
+  if (guestUids.length === 0) {
+    return <RtcSurfaceView style={StyleSheet.absoluteFill} canvas={LocalCamera} />;
+  }
+
   // uid 0 is our own camera.
   const people = [0, ...guestUids].slice(0, 5);
   const rows = people.length <= 3 ? [people] : [people.slice(0, 3), people.slice(3)];
-  const alone = people.length === 1;
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none">
@@ -34,16 +48,10 @@ export function PodcastStage({ guestUids, names }: Props) {
                 // No `connection` prop for guests: that switches the view to
                 // setupRemoteVideoEx, which never draws on a plain joinChannel.
                 canvas={
-                  uid === 0
-                    ? {
-                        uid: 0,
-                        sourceType: VideoSourceType.VideoSourceCamera,
-                        renderMode: RenderModeType.RenderModeHidden,
-                      }
-                    : { uid, renderMode: RenderModeType.RenderModeHidden }
+                  uid === 0 ? LocalCamera : { uid, renderMode: RenderModeType.RenderModeHidden }
                 }
               />
-              {!alone && uid !== 0 && names.get(uid) && (
+              {uid !== 0 && names.get(uid) && (
                 <ThemedText type="small" numberOfLines={1} style={styles.name}>
                   {names.get(uid)}
                 </ThemedText>

@@ -15,7 +15,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "UIStatusBarStyle": "UIStatusBarStyleLightContent",
         "NSCameraUsageDescription": "Skriin uses the camera when you go live.",
-        "NSMicrophoneUsageDescription": "Skriin uses the microphone when you go live."
+        "NSMicrophoneUsageDescription": "Skriin uses the microphone when you go live and when you talk to Yap."
       }
     },
     "android": {
@@ -45,6 +45,8 @@
       ],
       "expo-status-bar",
       "expo-video",
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc",
       [
         "react-native-auth0",
         {
@@ -57,7 +59,7 @@
         {
           "photosPermission": "Skriin uses your photo library so you can choose a profile picture.",
           "cameraPermission": "Skriin uses the camera when you go live.",
-          "microphonePermission": "Skriin uses the microphone when you go live."
+          "microphonePermission": "Skriin uses the microphone when you go live and when you talk to Yap."
         }
       ]
     ],

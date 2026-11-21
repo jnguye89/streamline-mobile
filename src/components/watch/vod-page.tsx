@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, type VideoPlayer, type VideoThumbnail, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import {
   Directions,
   GestureDetector,
@@ -16,6 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { HeartBurst } from '@/components/watch/heart-burst';
 import { likeVod, VodStats } from '@/components/watch/item-bars';
 import { SideBarWidth } from '@/components/watch/side-bars';
+import { useFillZoom, usePinchToFill } from '@/components/watch/video-fill';
 import { VideoControls } from '@/components/watch/video-controls';
 import { Spacing } from '@/constants/theme';
 import { addView, type Vod } from '@/data/videos';
@@ -41,7 +43,7 @@ type VodPageProps = {
 
 /**
  * One video in the feed: its own player, controls and double-tap like, plus its views, owner
- * and likes in the side bars, which slide with it. The ⋯ stays put (see ItemMenu).
+ * and likes in the side bars, which slide with it. Share stays put (see ItemShare).
  */
 export function VodPage({
   video,
@@ -194,7 +196,14 @@ export function VodPage({
     runOnJS: true,
     onActivate: () => openProfile(video.user),
   });
-  const taps = useExclusiveGestures(doubleTap, singleTap);
+  // Pinch out to fill the screen, pinch in for the video's own shape (see video-fill). The
+  // video's size tells the zoom how far it has to grow to cover the screen.
+  const pinch = usePinchToFill(active);
+  const { videoTrack } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
+  const size = videoTrack?.size;
+  const zoom = useFillZoom(size && size.height > 0 ? size.width / size.height : null);
+  // A pinch comes first, so lifting two fingers off after one doesn't also count as a tap.
+  const taps = useExclusiveGestures(pinch, doubleTap, singleTap);
   const pageGestures = useSimultaneousGestures(taps, swipeUp);
 
   // Tuck the controls away a few seconds after the last interaction while playing; paused,
@@ -208,28 +217,31 @@ export function VodPage({
 
   return (
     <View style={styles.page}>
-      <VideoView
-        // iOS can stop drawing a view that was slid in from off-screen once its player
-        // starts. A fresh view for the same player (and its buffer) draws reliably.
-        key={playing ? 'playing' : 'idle'}
-        player={player}
-        style={styles.video}
-        // Between the side bars, every video keeps its own shape: horizontal video fills the
-        // space (about 16:9 on an iPhone) and anything else fits inside it, never cropped.
-        contentFit="contain"
-        // Android: neighboring "cover" views misplace their video on the default SurfaceView,
-        // and a TextureView also follows the pager's swipe transform. Ignored on iOS.
-        surfaceType="textureView"
-        nativeControls={false}
-      />
-      {poster && !(playing && revealed) && (
-        <Image
-          source={poster}
-          style={styles.video}
+      <Animated.View pointerEvents="none" style={[styles.video, zoom]}>
+        <VideoView
+          // iOS can stop drawing a view that was slid in from off-screen once its player
+          // starts. A fresh view for the same player (and its buffer) draws reliably.
+          key={playing ? 'playing' : 'idle'}
+          player={player}
+          style={StyleSheet.absoluteFill}
+          // Between the side bars, every video keeps its own shape: horizontal video fills the
+          // space (about 16:9 on an iPhone) and anything else fits inside it, never cropped.
+          // Pinched out, the box zooms until it covers the screen (see useFillZoom).
           contentFit="contain"
-          pointerEvents="none"
+          // Android: neighboring "cover" views misplace their video on the default SurfaceView,
+          // and a TextureView also follows the pager's swipe transform. Ignored on iOS.
+          surfaceType="textureView"
+          nativeControls={false}
         />
-      )}
+        {poster && !(playing && revealed) && (
+          <Image
+            source={poster}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+            pointerEvents="none"
+          />
+        )}
+      </Animated.View>
 
       <GestureDetector gesture={pageGestures}>
         <View style={StyleSheet.absoluteFill} />
@@ -275,6 +287,8 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
     backgroundColor: '#000000',
+    // A zoomed-in video spills past the screen; keep it off its neighbors while they swipe.
+    overflow: 'hidden',
   },
   video: {
     ...StyleSheet.absoluteFill,

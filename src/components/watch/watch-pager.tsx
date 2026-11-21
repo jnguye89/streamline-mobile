@@ -1,18 +1,23 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { ItemMenu } from '@/components/watch/item-bars';
+import { ItemShare } from '@/components/watch/item-bars';
 import { LivePage } from '@/components/watch/live-page';
+import { SwipeHintPill, useNudgeTimer, useSwipeHint } from '@/components/watch/swipe-hint';
+import { VideoFillProvider } from '@/components/watch/video-fill';
 import { VodPage } from '@/components/watch/vod-page';
 import type { Vod } from '@/data/videos';
 import { type FeedItem, feedItemKey } from '@/hooks/use-watch-feed';
@@ -26,6 +31,8 @@ const SWIPE_VELOCITY = 800;
 // Dragging toward a side with no video only moves this fraction of the finger's distance.
 const EDGE_RESISTANCE = 0.25;
 const SETTLE_MS = 220;
+// The first-visit nudge: how far the picture slides left to show the next video, and back.
+const NUDGE_DISTANCE = 58;
 // Keep swipes clear of the progress bar along the bottom edge (see VideoControls).
 const SCRUBBER_CLEARANCE = 100;
 
@@ -47,7 +54,7 @@ type WatchPagerProps = {
 /**
  * Horizontally swipeable feed: the current item sits between its neighbors, which follow
  * the finger in from the side. Each page carries its own counts and owner in the side bars;
- * only the ⋯ (see ItemMenu) stays put while pages slide. Neighboring videos are already loaded by the time they're on
+ * only Share (see ItemShare) stays put while pages slide. Neighboring videos are already loaded by the time they're on
  * screen; live streams only join their channel once they're current.
  */
 export function WatchPager({
@@ -75,6 +82,9 @@ export function WatchPager({
   // only crosses over to JS when the side actually changes.
   const [revealingKey, setRevealingKey] = useState<string | null>(null);
   const revealingSide = useSharedValue(0);
+  // A finger is on the strip; the nudge waits rather than fight it.
+  const dragging = useSharedValue(false);
+  const swipeHint = useSwipeHint();
 
   const currentKey = feedItemKey(current);
   const nextKey = nextItem && feedItemKey(nextItem);
@@ -103,6 +113,21 @@ export function WatchPager({
     onPrevious();
   };
 
+  // Until the first swipe: slide the picture a little to the left and back, so the next video
+  // peeks in from the right edge.
+  const teaching = swipeHint.show && focused && hasNext;
+  const nudge = useCallback(() => {
+    if (dragging.get()) return;
+    const rest = base * width;
+    position.set(
+      withSequence(
+        withTiming(rest + NUDGE_DISTANCE, { duration: 380, easing: Easing.out(Easing.cubic) }),
+        withDelay(250, withTiming(rest, { duration: 420, easing: Easing.inOut(Easing.cubic) }))
+      )
+    );
+  }, [base, width, position, dragging]);
+  useNudgeTimer(teaching, nudge);
+
   const goNext = () => {
     if (!hasNext) return;
     setRevealingKey(nextKey);
@@ -114,8 +139,14 @@ export function WatchPager({
 
   const pan = usePanGesture({
     activeOffsetX: [-15, 15],
+    // Two fingers are a pinch (fill / fit, see video-fill), never a swipe.
+    maxPointers: 1,
     failOffsetY: [-20, 20],
     hitSlop: { bottom: -(insets.bottom + SCRUBBER_CLEARANCE) },
+    onActivate: () => {
+      'worklet';
+      dragging.set(true);
+    },
     onUpdate: (e) => {
       'worklet';
       const resisted = (e.translationX < 0 && !hasNext) || (e.translationX > 0 && !hasPrevious);
@@ -128,12 +159,16 @@ export function WatchPager({
     },
     onDeactivate: (e) => {
       'worklet';
+      dragging.set(false);
       const threshold = width * SWIPE_DISTANCE_RATIO;
       if (hasNext && (e.translationX < -threshold || e.velocityX < -SWIPE_VELOCITY)) {
+        // Only a swipe by hand counts as learning it, not a video ending on its own.
+        scheduleOnRN(swipeHint.markSwiped);
         position.set(withTiming((base + 1) * width, { duration: SETTLE_MS }, (finished) => {
           if (finished) scheduleOnRN(advance);
         }));
       } else if (hasPrevious && (e.translationX > threshold || e.velocityX > SWIPE_VELOCITY)) {
+        scheduleOnRN(swipeHint.markSwiped);
         position.set(withTiming((base - 1) * width, { duration: SETTLE_MS }, (finished) => {
           if (finished) scheduleOnRN(retreat);
         }));
@@ -161,7 +196,7 @@ export function WatchPager({
   ];
 
   return (
-    <>
+    <VideoFillProvider>
       <View style={styles.container}>
         <GestureDetector gesture={pan}>
           <View style={StyleSheet.absoluteFill}>
@@ -195,14 +230,16 @@ export function WatchPager({
         </GestureDetector>
       </View>
 
-      <ItemMenu
-        // Fresh per item, so nothing carries over from one video's ⋯ to the next.
+      <ItemShare
+        // Fresh per item, so nothing carries over from one video's Share to the next.
         key={currentKey}
         item={current}
         onReported={() => onHideItem(currentKey)}
         onBlocked={onHideUser}
       />
-    </>
+
+      {teaching && <SwipeHintPill />}
+    </VideoFillProvider>
   );
 }
 

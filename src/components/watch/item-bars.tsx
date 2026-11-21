@@ -1,13 +1,12 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { SkriinIcon, type SkriinIconName } from '@/components/skriin-icon';
-import { ThemedText } from '@/components/themed-text';
-import { OnVideoShadow } from '@/components/user-mark';
-import { ContentMenuButton } from '@/components/watch/content-menu-button';
+import { SkriinIcon } from '@/components/skriin-icon';
+import { ShareButton } from '@/components/watch/content-menu-button';
 import { LikeColor } from '@/components/watch/heart-burst';
 import { OwnerAvatar } from '@/components/watch/owner-avatar';
-import { BarPosition, BarSlot } from '@/components/watch/side-bars';
-import { Spacing } from '@/constants/theme';
+import { BarButton, BarFont, BarIconSize } from '@/components/watch/side-bars';
+import { WatchUrl } from '@/constants/legal';
+import type { LiveStream } from '@/data/live-streams';
 import { addLike, type Vod } from '@/data/videos';
 import type { FeedItem } from '@/hooks/use-watch-feed';
 import { formatCount } from '@/lib/format-count';
@@ -19,7 +18,7 @@ export function likeVod(video: Vod, onUpdate: (patch: Partial<Vod>) => void) {
   addLike(video.id).catch(() => {});
 }
 
-type ItemMenuProps = {
+type ItemShareProps = {
   /** The item on screen. */
   item: FeedItem;
   /** Reported: take this item out of the feed. */
@@ -29,36 +28,34 @@ type ItemMenuProps = {
 };
 
 /**
- * The ⋯ (report / block) for the item on screen, second down the right bar. Drawn over the
- * pager rather than inside each page, so it stays still while videos swipe.
+ * Share (with report / block in its sheet) for the item on screen, third down the right bar.
+ * Drawn over the pager rather than inside each page, so it stays still while videos swipe.
  */
-export function ItemMenu({ item, onReported, onBlocked }: ItemMenuProps) {
-  return (
-    <BarSlot side="right" top={BarPosition.second}>
-      {item.type === 'live' ? (
-        <ContentMenuButton
-          target={{ channelName: item.stream.channelName }}
-          ownerId={item.stream.userId}
-          noun="live stream"
-          onReported={onReported}
-          onBlocked={onBlocked}
-        />
-      ) : (
-        <ContentMenuButton
-          target={{ videoId: item.video.id }}
-          ownerId={item.video.user}
-          noun="video"
-          onReported={onReported}
-          onBlocked={onBlocked}
-        />
-      )}
-    </BarSlot>
+export function ItemShare({ item, onReported, onBlocked }: ItemShareProps) {
+  return item.type === 'live' ? (
+    <ShareButton
+      target={{ channelName: item.stream.channelName }}
+      url={WatchUrl}
+      ownerId={item.stream.userId}
+      noun="live stream"
+      onReported={onReported}
+      onBlocked={onBlocked}
+    />
+  ) : (
+    <ShareButton
+      target={{ videoId: item.video.id }}
+      url={`${WatchUrl}/${item.video.id}`}
+      ownerId={item.video.user}
+      noun="video"
+      onReported={onReported}
+      onBlocked={onBlocked}
+    />
   );
 }
 
 /**
- * A video's views (left bar), owner and likes (right bar). Drawn inside the video's page, so
- * they slide in and out with it.
+ * A video's likes and views (left bar, rows 3 and 4) and its creator (right bar, row 4).
+ * Drawn inside the video's page, so they slide in and out with it.
  */
 export function VodStats({
   video,
@@ -69,69 +66,77 @@ export function VodStats({
 }) {
   return (
     <>
-      <BarSlot side="left" bottom={BarPosition.statFromBottom}>
-        <Stat
-          icon="eye"
-          label={formatCount(video.viewCount)}
-          accessibilityLabel={`${video.viewCount} views`}
-        />
-      </BarSlot>
-
-      <BarSlot side="right" bottom={BarPosition.ownerFromBottom}>
-        <OwnerAvatar ownerId={video.user} />
-      </BarSlot>
-      <BarSlot side="right" bottom={BarPosition.statFromBottom}>
-        <Stat
-          icon={video.liked ? 'heart_filled' : 'heart'}
-          iconColor={video.liked ? LikeColor : undefined}
-          label={formatCount(video.likeCount)}
-          accessibilityLabel={video.liked ? 'Already liked' : 'Like'}
-          onPress={video.liked ? undefined : () => likeVod(video, onUpdate)}
-        />
-      </BarSlot>
+      <BarButton
+        side="left"
+        row={3}
+        icon={
+          <SkriinIcon
+            name={video.liked ? 'heart_filled' : 'heart'}
+            color={video.liked ? LikeColor : undefined}
+            size={BarIconSize}
+          />
+        }
+        label={formatCount(video.likeCount)}
+        accessibilityLabel={
+          video.liked ? `Liked, ${video.likeCount} likes` : `Like, ${video.likeCount} likes`
+        }
+        onPress={video.liked ? undefined : () => likeVod(video, onUpdate)}
+      />
+      <BarButton
+        side="left"
+        row={4}
+        icon={<SkriinIcon name="eye" size={BarIconSize} />}
+        label={formatCount(video.viewCount)}
+        accessibilityLabel={`${video.viewCount} views`}
+      />
+      <OwnerAvatar ownerId={video.user} />
     </>
   );
 }
 
-type StatProps = {
-  icon: SkriinIconName;
-  iconColor?: string;
-  label: string;
-  accessibilityLabel: string;
-  onPress?: () => void;
-};
-
-/** An icon over its count, centred across the bar. */
-function Stat({ icon, iconColor = '#ffffff', label, accessibilityLabel, onPress }: StatProps) {
+/**
+ * A live stream's LIVE mark (left bar, row 4, in place of the views) and its host (right bar,
+ * row 4). Drawn inside the stream's page, so they slide with it.
+ */
+export function LiveStats({ stream }: { stream: LiveStream }) {
   return (
-    <Pressable
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={accessibilityLabel}
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => [styles.stat, pressed && styles.pressed]}>
-      <SkriinIcon name={icon} color={iconColor} size={21} />
-      <ThemedText type="smallBold" style={styles.label}>
-        {label}
-      </ThemedText>
-    </Pressable>
+    <>
+      <BarButton
+        side="left"
+        row={4}
+        icon={<LiveMark />}
+        // The API doesn't report how many people are watching yet. Once it does, the line
+        // under the mark is the small eye (eye_small, 12 pt), a 3 pt gap and that number.
+        label=""
+        accessibilityLabel="Live now"
+      />
+      <OwnerAvatar ownerId={stream.userId} fallbackName={stream.username} />
+    </>
+  );
+}
+
+/** The pink LIVE mark. */
+export function LiveMark() {
+  return (
+    <View style={styles.liveMark}>
+      <Text style={styles.liveText}>LIVE</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  stat: {
-    alignItems: 'center',
-    gap: Spacing.half,
-    minWidth: 44,
-    paddingVertical: Spacing.one,
-    ...OnVideoShadow,
+  liveMark: {
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 5,
+    justifyContent: 'center',
+    backgroundColor: LikeColor,
   },
-  label: {
+  liveText: {
+    fontFamily: BarFont,
+    fontSize: 12.5,
+    lineHeight: 14,
+    letterSpacing: 0.5,
     color: '#ffffff',
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowRadius: 4,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon/Assets/AppStore-icon-1024.png",
       "bundleIdentifier": "com.siliconvalley.skriin",
       "appleTeamId": "NLR94A34CQ",
+      "associatedDomains": ["applinks:skriin.com"],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "UIStatusBarStyle": "UIStatusBarStyleLightContent",

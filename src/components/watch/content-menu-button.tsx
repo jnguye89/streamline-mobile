@@ -1,14 +1,19 @@
-import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useState } from 'react';
+import { ActionSheetIOS, Alert, Platform, Share } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
 import { SkriinIcon } from '@/components/skriin-icon';
-import { OnVideoShadow } from '@/components/user-mark';
+import { BarButton, BarIconSize } from '@/components/watch/side-bars';
+import { HintPill } from '@/components/watch/swipe-hint';
 import { blockUser, report, ReportReasons, type ReportTarget } from '@/data/moderation';
 import { useAuthActions } from '@/hooks/use-auth-actions';
 import { useUsername } from '@/hooks/use-user-profile';
 
-type ContentMenuButtonProps = {
+type ShareButtonProps = {
   target: ReportTarget;
+  /** The web address that's shared. */
+  url: string;
   /** Whose video or stream it is. */
   ownerId: string | null;
   /** "video" or "live stream", for the wording. */
@@ -20,20 +25,52 @@ type ContentMenuButtonProps = {
 };
 
 /**
- * The ⋯ on a video or live stream: report it, or block whoever posted it — what the App Store
- * requires of apps with user content. Not shown on your own content. Both need an account,
- * so signed out it asks you to log in first.
+ * Share, third down the right bar. It opens a sheet: share or copy the link, and on other people's
+ * content report it or block whoever posted it — what the App Store requires of apps with user
+ * content (Guideline 1.2). Reporting and blocking need an account, so signed out they ask you
+ * to log in first.
  */
-export function ContentMenuButton({ target, ownerId, noun, onReported, onBlocked }: ContentMenuButtonProps) {
+export function ShareButton({
+  target,
+  url,
+  ownerId,
+  noun,
+  onReported,
+  onBlocked,
+}: ShareButtonProps) {
   const { user } = useAuth0();
   const { signIn } = useAuthActions();
   const ownerName = useUsername(ownerId) ?? 'this user';
+  const isOwn = !!ownerId && ownerId === user?.sub;
+  const [copied, setCopied] = useState(false);
 
-  if (ownerId && ownerId === user?.sub) return null;
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const fail = (what: string, e: unknown) => {
     console.warn(`${what} failed:`, e);
     Alert.alert(`Couldn’t ${what.toLowerCase()}`, 'Please check your connection and try again.');
+  };
+
+  const needAccount = (then: () => void) => () => {
+    if (user) return then();
+    Alert.alert('Log in to report or block', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Log in', onPress: signIn },
+    ]);
+  };
+
+  const shareLink = () => {
+    Share.share(Platform.OS === 'ios' ? { url } : { message: url }).catch((e) => fail('Share', e));
+  };
+
+  const copyLink = () => {
+    Clipboard.setStringAsync(url)
+      .then(() => setCopied(true))
+      .catch((e) => fail('Copy the link', e));
   };
 
   const chooseReason = () =>
@@ -50,7 +87,7 @@ export function ContentMenuButton({ target, ownerId, noun, onReported, onBlocked
           onReported();
           Alert.alert(
             'Thanks for letting us know',
-            `We’ll review this ${noun} within 24 hours. You won’t see it again.`
+            `We’ll review this ${noun} within 24 hours. You won’t see it again.`,
           );
         },
       })),
@@ -76,32 +113,41 @@ export function ContentMenuButton({ target, ownerId, noun, onReported, onBlocked
             onBlocked(blockedId);
           },
         },
-      ]
+      ],
     );
 
-  const open = () => {
-    if (!user) {
-      Alert.alert('Log in to report or block', undefined, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Log in', onPress: signIn },
-      ]);
-      return;
-    }
+  const open = () =>
     showMenu([
-      { label: `Report ${noun}`, onPress: chooseReason },
-      ...(ownerId ? [{ label: `Block ${ownerName}`, destructive: true, onPress: () => confirmBlock(ownerId) }] : []),
+      { label: `Share this ${noun}…`, onPress: shareLink },
+      { label: 'Copy link', onPress: copyLink },
+      ...(isOwn
+        ? []
+        : [
+            { label: `Report ${noun}`, onPress: needAccount(chooseReason) },
+            ...(ownerId
+              ? [
+                  {
+                    label: `Block ${ownerName}`,
+                    destructive: true,
+                    onPress: needAccount(() => confirmBlock(ownerId)),
+                  },
+                ]
+              : []),
+          ]),
     ]);
-  };
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`More options for this ${noun}`}
-      hitSlop={8}
-      onPress={open}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <SkriinIcon name="more" size={27} />
-    </Pressable>
+    <>
+      <BarButton
+        side="right"
+        row={3}
+        icon={<SkriinIcon name="share" size={BarIconSize} />}
+        label="Share"
+        accessibilityLabel={`Share this ${noun}`}
+        onPress={open}
+      />
+      {copied && <HintPill text="Link copied" />}
+    </>
   );
 }
 
@@ -116,25 +162,16 @@ function showMenu(options: MenuOption[]) {
         cancelButtonIndex: options.length,
         destructiveButtonIndex: options.flatMap((o, i) => (o.destructive ? [i] : [])),
       },
-      (index) => options[index]?.onPress()
+      (index) => options[index]?.onPress(),
     );
     return;
   }
-  Alert.alert('Options', undefined, [
-    ...options.map((o) => ({ text: o.label, style: o.destructive ? ('destructive' as const) : undefined, onPress: o.onPress })),
+  Alert.alert('Share', undefined, [
+    ...options.map((o) => ({
+      text: o.label,
+      style: o.destructive ? ('destructive' as const) : undefined,
+      onPress: o.onPress,
+    })),
     { text: 'Cancel', style: 'cancel' as const },
   ]);
 }
-
-const styles = StyleSheet.create({
-  button: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...OnVideoShadow,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-});

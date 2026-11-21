@@ -6,3 +6,6 @@ export const SupportUrl = 'https://skriin.tv/pages/contact';
 
 /** The TV page on skriin.tv, opened by "Get a TV". */
 export const StoreUrl = 'https://skriin.tv/';
+
+/** The web watch page, where shared links land. A video's own page is `${WatchUrl}/<id>`. */
+export const WatchUrl = 'https://skriin.com/watch';

@@ -1,20 +1,19 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
-import { colorFor, UserMark, OnVideoShadow } from '@/components/user-mark';
-import { BarPosition, BarSlot } from '@/components/watch/side-bars';
+import { BarPhoto } from '@/components/watch/owner-avatar';
+import { BarButton } from '@/components/watch/side-bars';
 import { isDefaultAuth0Avatar } from '@/data/users';
 import { useAuthActions } from '@/hooks/use-auth-actions';
 import { useUsername } from '@/hooks/use-user-profile';
 
+/** Height of the round buttons drawn over video (e.g. the video controls). */
 export const ProfileButtonSize = 40;
 
 /**
- * Account button at the top of the watch screen's right bar. Signed out it opens Auth0
- * Universal Login, which has its own sign-up link; signed in it shows your photo (or your
- * initial) and opens the profile page.
+ * Account button at the top of the right bar. Signed in it shows your photo (or your initial)
+ * with "You" under it and opens your profile; signed out it's the person icon with "Sign in",
+ * which opens Auth0 Universal Login (it has its own sign-up link).
  */
 export function ProfileButton() {
   const { user, isLoading } = useAuth0();
@@ -25,48 +24,14 @@ export function ProfileButton() {
   const photo = user?.picture && !isDefaultAuth0Avatar(user.picture) ? user.picture : null;
 
   return (
-    <BarSlot side="right" top={BarPosition.first}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={user ? 'Your profile' : 'Log in or sign up'}
-        disabled={isLoading}
-        onPress={user ? () => router.push('/profile') : signIn}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-        {photo ? (
-          <Image source={photo} style={styles.avatar} contentFit="cover" />
-        ) : user && name ? (
-          <View style={[styles.avatar, styles.initialCircle, { backgroundColor: colorFor(user.sub) }]}>
-            <UserMark name={name} />
-          </View>
-        ) : (
-          <UserMark name={null} />
-        )}
-      </Pressable>
-    </BarSlot>
+    <BarButton
+      side="right"
+      row={1}
+      icon={<BarPhoto userId={user?.sub} photo={user ? photo : null} name={user ? name : null} />}
+      label={user ? 'You' : 'Sign in'}
+      accessibilityLabel={user ? 'Your profile' : 'Log in or sign up'}
+      disabled={isLoading}
+      onPress={user ? () => router.push('/profile') : signIn}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    width: ProfileButtonSize,
-    height: ProfileButtonSize,
-    borderRadius: ProfileButtonSize / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...OnVideoShadow,
-  },
-  avatar: {
-    width: ProfileButtonSize,
-    height: ProfileButtonSize,
-    borderRadius: ProfileButtonSize / 2,
-  },
-  initialCircle: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-});

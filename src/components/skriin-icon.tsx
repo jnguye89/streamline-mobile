@@ -8,6 +8,7 @@ const Icons = {
   close: require('@/assets/images/icons/close.png'),
   edit: require('@/assets/images/icons/edit.png'),
   eye: require('@/assets/images/icons/eye.png'),
+  eye_small: require('@/assets/images/icons/eye_small.png'),
   flip_camera: require('@/assets/images/icons/flip_camera.png'),
   go_live: require('@/assets/images/icons/go_live.png'),
   heart: require('@/assets/images/icons/heart.png'),
@@ -18,6 +19,9 @@ const Icons = {
   person: require('@/assets/images/icons/person.png'),
   person_add: require('@/assets/images/icons/person_add.png'),
   play: require('@/assets/images/icons/play.png'),
+  share: require('@/assets/images/icons/share.png'),
+  store: require('@/assets/images/icons/store.png'),
+  swipe_hint: require('@/assets/images/icons/swipe_hint.png'),
   watch: require('@/assets/images/icons/watch.png'),
   yap: require('@/assets/images/icons/yap.png'),
 } as const;
@@ -25,8 +29,7 @@ const Icons = {
 export type SkriinIconName = keyof typeof Icons;
 
 /**
- * Sizes from the icon spec: 27 pt for bar icons (go live, yap, watch, more, person), 26 pt on
- * the camera screen's round seats, 21 pt for counts and play, 14 pt on video cards, 9 pt for
+ * Sizes from the icon spec: 26 pt for side-bar icons and the camera screen's round seats, 21 pt for play, 12 pt for the eye under LIVE, 14 pt on video cards, 9 pt for
  * the edit badge. The line thins and thickens with the size, as drawn.
  */
 type SkriinIconProps = {

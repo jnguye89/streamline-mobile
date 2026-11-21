@@ -1,3 +1,4 @@
+import { SpaceGrotesk_600SemiBold, useFonts } from '@expo-google-fonts/space-grotesk';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
@@ -14,6 +15,8 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  // The side bars' words. Not waited for: until it's in, they draw in the system font.
+  useFonts({ SpaceGrotesk_600SemiBold });
   const [splashReady, setSplashReady] = useState(false);
   const onIntroReady = useCallback(() => setSplashReady(true), []);
   const [splashDone, setSplashDone] = useState(false);

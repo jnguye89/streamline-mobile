@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { getLiveStreams, type LiveStream } from '@/data/live-streams';
-import { getVideos, type Vod } from '@/data/videos';
+import { getVideo, getVideos, type Vod } from '@/data/videos';
 
 const PAGE_SIZE = 20;
 // Fetch the next page once the viewer is this close to the end of what's loaded.
@@ -27,6 +27,9 @@ type State = {
   pendingVods: Vod[] | null;
   pendingLives: LiveStream[] | null;
   started: boolean;
+  // A shared link's video being fetched; the first screen waits for it, so it's what opens.
+  linkLoading: boolean;
+  pendingLink: Vod | null;
 };
 
 type Action =
@@ -34,6 +37,8 @@ type Action =
   | { type: 'vodsFailed' }
   | { type: 'vodsRetry' }
   | { type: 'livesPolled'; lives: LiveStream[] }
+  | { type: 'linkRequested' }
+  | { type: 'linkLoaded'; video: Vod | null }
   | { type: 'next' }
   | { type: 'previous' }
   | { type: 'updateCurrentVod'; patch: Partial<Vod> }
@@ -46,20 +51,40 @@ const initialState: State = {
   pendingVods: null,
   pendingLives: null,
   started: false,
+  linkLoading: false,
+  pendingLink: null,
 };
 
 const vodItem = (video: Vod): FeedItem => ({ type: 'vod', video });
 const liveItem = (stream: LiveStream): FeedItem => ({ type: 'live', stream });
 
 function maybeStart(state: State): State {
-  if (state.started || state.vodState === 'loading' || state.pendingLives === null) return state;
+  if (state.started || state.linkLoading) return state;
+  if (state.vodState === 'loading' || state.pendingLives === null) return state;
+  const link = state.pendingLink;
   return {
     ...state,
     started: true,
-    items: [...state.pendingLives.map(liveItem), ...(state.pendingVods ?? []).map(vodItem)],
+    items: [
+      ...(link ? [vodItem(link)] : []),
+      ...state.pendingLives.map(liveItem),
+      ...(state.pendingVods ?? []).filter((v) => v.id !== link?.id).map(vodItem),
+    ],
     index: 0,
     pendingVods: null,
     pendingLives: null,
+    pendingLink: null,
+  };
+}
+
+/** Puts a shared link's video on screen now; what was playing comes next. */
+function openLinked(state: State, video: Vod): State {
+  const key = feedItemKey(vodItem(video));
+  const { items: kept, index } = hideItems(state, (item) => feedItemKey(item) === key);
+  return {
+    ...state,
+    items: [...kept.slice(0, index), vodItem(video), ...kept.slice(index)],
+    index,
   };
 }
 
@@ -121,6 +146,13 @@ function reducer(state: State, action: Action): State {
     case 'livesPolled':
       if (!state.started) return maybeStart({ ...state, pendingLives: action.lives });
       return mergeLives(state, action.lives);
+    case 'linkRequested':
+      return { ...state, linkLoading: true };
+    case 'linkLoaded': {
+      const loaded = { ...state, linkLoading: false };
+      if (!state.started) return maybeStart({ ...loaded, pendingLink: action.video });
+      return action.video ? openLinked(loaded, action.video) : loaded;
+    }
     case 'next':
       if (!state.items.length) return state;
       return { ...state, index: (state.index + 1) % state.items.length };
@@ -140,7 +172,8 @@ function reducer(state: State, action: Action): State {
 
 /**
  * Endlessly-advancing watch feed of live streams and paged VODs — the mobile counterpart of
- * streamline-ui's WatchComponent playlist (live$ + loadMoreVods / next / previous).
+ * streamline-ui's WatchComponent playlist (live$ + loadMoreVods / next / previous), plus
+ * `openVideo` for shared links.
  */
 export function useWatchFeed() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -172,6 +205,20 @@ export function useWatchFeed() {
   useEffect(() => {
     void loadMore();
   }, [loadMore]);
+
+  /** A shared link (see app/+native-intent.tsx): fetch that one video and put it on screen. */
+  const openVideo = useCallback((id: number) => {
+    dispatch({ type: 'linkRequested' });
+    getVideo(id)
+      .catch((e) => {
+        console.warn('Failed to load the linked video:', e);
+        return null;
+      })
+      .then((video) => {
+        if (video) seenVodIds.current.add(video.id);
+        dispatch({ type: 'linkLoaded', video });
+      });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -246,5 +293,6 @@ export function useWatchFeed() {
     updateCurrentVod,
     hideItem,
     hideUser,
+    openVideo,
   };
 }

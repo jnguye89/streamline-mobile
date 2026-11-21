@@ -1,5 +1,6 @@
-import { useIsFocused } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 
@@ -40,6 +41,16 @@ export default function WatchScreen() {
 
 function WatchFeed() {
   const feed = useWatchFeed();
+  const { openVideo } = feed;
+
+  // Set by a shared link to one video (see app/+native-intent.tsx). Cleared once handled, so
+  // the same link opened again later still lands on its video.
+  const { video } = useLocalSearchParams<{ video?: string }>();
+  useEffect(() => {
+    if (!video) return;
+    if (/^\d+$/.test(video)) openVideo(Number(video));
+    router.setParams({ video: undefined });
+  }, [video, openVideo]);
   // The feed stays mounted under pushed screens; stop playback (and leave live channels) there.
   // It also waits behind the rotate-to-start intro, loading but silent.
   const introDone = useIntroDone();

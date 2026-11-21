@@ -62,6 +62,14 @@ export async function getVideos(limit?: number): Promise<Vod[]> {
   return videos.map(toVod).filter((v): v is Vod => v !== null);
 }
 
+/** One video by id, for a shared link. Null if it's gone or can't play here. */
+export async function getVideo(id: number): Promise<Vod | null> {
+  const res = await apiFetch(`/video/${id}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GET /video/${id} failed with ${res.status}`);
+  return toVod(await res.json());
+}
+
 /** Every video a user has uploaded, oldest first as the API returns them (and the web shows them). */
 export async function getUserVideos(auth0UserId: string): Promise<Vod[]> {
   const res = await apiFetch(`/video/user/${encodeURIComponent(auth0UserId)}`);

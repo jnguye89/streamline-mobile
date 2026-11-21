@@ -11,7 +11,7 @@ import { PodcastStage } from '@/components/broadcast/podcast-stage';
 import { ModeButton } from '@/components/mode-button';
 import { SkriinIcon, type SkriinIconName } from '@/components/skriin-icon';
 import { ThemedText } from '@/components/themed-text';
-import { BarPosition, SideBarWidth } from '@/components/watch/side-bars';
+import { SideBarWidth } from '@/components/watch/side-bars';
 import { OnVideoShadow } from '@/components/user-mark';
 import { LikeColor } from '@/components/watch/heart-burst';
 import { Spacing } from '@/constants/theme';
@@ -238,8 +238,8 @@ export function BroadcastStudio() {
           while starting or ending), back once the stream has ended. */}
       {!isLive && phase !== 'starting' && phase !== 'ending' && (
         <>
-          <ModeButton to="watch" top={BarPosition.first} onPress={() => leave('watch')} />
-          <ModeButton to="yap" top={BarPosition.second} onPress={() => leave('yap')} />
+          <ModeButton to="watch" row={1} onPress={() => leave('watch')} />
+          <ModeButton to="yap" row={2} onPress={() => leave('yap')} />
         </>
       )}
 

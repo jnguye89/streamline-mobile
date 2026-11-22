@@ -22,7 +22,7 @@ export type BroadcastToken = {
   agoraUid: number;
 };
 
-async function call<T>(path: string, method: 'GET' | 'POST' | 'PUT', body?: object): Promise<T> {
+async function call<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', body?: object): Promise<T> {
   const res = await apiFetch(path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -78,13 +78,17 @@ export async function processRecording(fileName: string) {
   await call('/stream/process', 'POST', { fileName });
 }
 
-/** Platforms the user has saved a stream key for (Kick also needs a URL). */
-export async function getRestreamPlatforms(): Promise<RestreamPlatform[]> {
-  const keys = await call<{ platform: string; streamKey?: string; streamUrl?: string }[]>(
+/**
+ * Restream platforms the user has a stream key for (Kick also needs a URL), and which of them
+ * are switched off for the next live. The on/off is saved on the account, so the TV's Simulcast
+ * dialog and live page show the same choice.
+ */
+export async function getRestreamChoices(): Promise<{ available: RestreamPlatform[]; off: RestreamPlatform[] }> {
+  const keys = await call<{ platform: string; streamKey?: string; streamUrl?: string; enabled?: boolean }[]>(
     '/user/stream-keys',
     'GET'
   );
-  return RestreamTargets.filter((target) =>
+  const available = RestreamTargets.filter((target) =>
     keys.some(
       (key) =>
         key.platform === target.platform &&
@@ -92,4 +96,11 @@ export async function getRestreamPlatforms(): Promise<RestreamPlatform[]> {
         (!target.needsUrl || !!key.streamUrl?.trim())
     )
   ).map((target) => target.platform);
+  const off = available.filter((platform) => keys.find((key) => key.platform === platform)?.enabled === false);
+  return { available, off };
+}
+
+/** Switches a platform on or off for the next live, on the account. */
+export async function setRestreamEnabled(platform: RestreamPlatform, enabled: boolean): Promise<void> {
+  await call(`/user/stream-keys/${encodeURIComponent(platform)}`, 'PATCH', { enabled });
 }

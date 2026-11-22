@@ -80,6 +80,8 @@ export default function MyProfileScreen() {
             footer={
               <View style={styles.footer}>
                 <View style={styles.links}>
+                  {/* Type the code your TV shows, to send it a simulcast stream key. */}
+                  <FooterLink label="Link to your TV" onPress={() => router.push('/link')} />
                   <FooterLink label="Blocked users" onPress={() => router.push('/blocked-users')} />
                   <FooterLink label="Terms of Use" onPress={() => Linking.openURL(TermsUrl)} />
                   <FooterLink label="Contact us" onPress={() => Linking.openURL(SupportUrl)} />

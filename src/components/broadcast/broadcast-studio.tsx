@@ -16,7 +16,8 @@ import { OnVideoShadow } from '@/components/user-mark';
 import { LikeColor } from '@/components/watch/heart-burst';
 import { Spacing } from '@/constants/theme';
 import {
-  getRestreamPlatforms,
+  getRestreamChoices,
+  setRestreamEnabled,
   processRecording,
   type RestreamPlatform,
   RestreamTargets,
@@ -36,14 +37,16 @@ export function BroadcastStudio() {
   const { phase } = broadcast;
   const isLive = phase === 'live';
 
-  // Restreams: everything with a saved key is on by default, like the web page.
+  // Restreams: everything with a saved key, on or off as saved on the account (shared with the TV).
   const [available, setAvailable] = useState<RestreamPlatform[]>([]);
   const [disabled, setDisabled] = useState<RestreamPlatform[]>([]);
   useEffect(() => {
     let cancelled = false;
-    getRestreamPlatforms()
-      .then((platforms) => {
-        if (!cancelled) setAvailable(platforms);
+    getRestreamChoices()
+      .then(({ available, off }) => {
+        if (cancelled) return;
+        setAvailable(available);
+        setDisabled(off);
       })
       .catch((e) => console.warn('Couldn’t load restream targets:', e));
     return () => {
@@ -51,6 +54,19 @@ export function BroadcastStudio() {
     };
   }, []);
   const selected = available.filter((p) => !disabled.includes(p));
+
+  // Shown at once and saved on the account; put back if saving fails.
+  const toggleRestream = (platform: RestreamPlatform) => {
+    const on = disabled.includes(platform);
+    const flip = (turnOn: boolean) =>
+      setDisabled((current) => (turnOn ? current.filter((p) => p !== platform) : [...current, platform]));
+    flip(on);
+    setRestreamEnabled(platform, on).catch((e) => {
+      console.warn('Couldn’t save the restream choice:', e);
+      flip(!on);
+      Alert.alert('Couldn’t switch that', 'Check your connection and try again.');
+    });
+  };
 
   const goLive = () => broadcast.goLive(selected);
 
@@ -150,13 +166,7 @@ export function BroadcastStudio() {
                 accessibilityLabel={`Restream to ${target.label}`}
                 accessibilityState={{ checked: on, disabled: isLive || busy }}
                 disabled={isLive || busy}
-                onPress={() =>
-                  setDisabled((current) =>
-                    current.includes(target.platform)
-                      ? current.filter((p) => p !== target.platform)
-                      : [...current, target.platform]
-                  )
-                }
+                onPress={() => toggleRestream(target.platform)}
                 style={[styles.chip, on ? styles.chipOn : styles.chipOff, status === 'error' && styles.chipError]}>
                 <ThemedText type="smallBold" style={styles.onVideo}>
                   {target.label}

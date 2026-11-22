@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   type SharedValue,
@@ -10,17 +10,27 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
-} from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scheduleOnRN } from 'react-native-worklets';
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
-import { ItemShare } from '@/components/watch/item-bars';
-import { LivePage } from '@/components/watch/live-page';
-import { SwipeHintPill, useNudgeTimer, useSwipeHint } from '@/components/watch/swipe-hint';
-import { VideoFillProvider } from '@/components/watch/video-fill';
-import { VodPage } from '@/components/watch/vod-page';
-import type { Vod } from '@/data/videos';
-import { type FeedItem, feedItemKey } from '@/hooks/use-watch-feed';
+import { ItemShare } from "@/components/watch/item-bars";
+import { LivePage } from "@/components/watch/live-page";
+import {
+  StageStats,
+  StageTopBar,
+  UpNext,
+} from "@/components/watch/stage-chrome";
+import {
+  SwipeHintPill,
+  useNudgeTimer,
+  useSwipeHint,
+} from "@/components/watch/swipe-hint";
+import { VideoFillProvider } from "@/components/watch/video-fill";
+import { VodPage } from "@/components/watch/vod-page";
+import { useWatchStage } from "@/components/watch/watch-layout";
+import type { Vod } from "@/data/videos";
+import { type FeedItem, feedItemKey } from "@/hooks/use-watch-feed";
 
 // Stop auto-skipping broken videos after this many in a row, so a dead network or a
 // feed of expired links doesn't spin through the playlist forever.
@@ -49,6 +59,10 @@ type WatchPagerProps = {
   onHideUser: (userId: string) => void;
   /** False while another screen (e.g. the profile) covers the feed: nothing plays. */
   focused: boolean;
+  /** What comes after the current item, listed under the video when stacked. */
+  upcoming: FeedItem[];
+  /** Plays an item from "Up next", by feedItemKey. */
+  onPick: (key: string) => void;
 };
 
 /**
@@ -67,9 +81,11 @@ export function WatchPager({
   onHideItem,
   onHideUser,
   focused,
+  upcoming,
+  onPick,
 }: WatchPagerProps) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { layout, width, height: stageHeight } = useWatchStage();
   const consecutiveErrors = useRef(0);
   // Pages sit on a strip: each has a fixed index, and `position` is how far the strip has
   // scrolled. A swipe that lands moves `base` along with the pages' slots, so a page keeps its
@@ -121,9 +137,18 @@ export function WatchPager({
     const rest = base * width;
     position.set(
       withSequence(
-        withTiming(rest + NUDGE_DISTANCE, { duration: 380, easing: Easing.out(Easing.cubic) }),
-        withDelay(250, withTiming(rest, { duration: 420, easing: Easing.inOut(Easing.cubic) }))
-      )
+        withTiming(rest + NUDGE_DISTANCE, {
+          duration: 380,
+          easing: Easing.out(Easing.cubic),
+        }),
+        withDelay(
+          250,
+          withTiming(rest, {
+            duration: 420,
+            easing: Easing.inOut(Easing.cubic),
+          }),
+        ),
+      ),
     );
   }, [base, width, position, dragging]);
   useNudgeTimer(teaching, nudge);
@@ -132,9 +157,11 @@ export function WatchPager({
     if (!hasNext) return;
     setRevealingKey(nextKey);
     revealingSide.set(1);
-    position.set(withTiming((base + 1) * width, { duration: SETTLE_MS }, (finished) => {
-      if (finished) scheduleOnRN(advance);
-    }));
+    position.set(
+      withTiming((base + 1) * width, { duration: SETTLE_MS }, (finished) => {
+        if (finished) scheduleOnRN(advance);
+      }),
+    );
   };
 
   const pan = usePanGesture({
@@ -144,34 +171,61 @@ export function WatchPager({
     failOffsetY: [-20, 20],
     hitSlop: { bottom: -(insets.bottom + SCRUBBER_CLEARANCE) },
     onActivate: () => {
-      'worklet';
+      "worklet";
       dragging.set(true);
     },
     onUpdate: (e) => {
-      'worklet';
-      const resisted = (e.translationX < 0 && !hasNext) || (e.translationX > 0 && !hasPrevious);
-      position.set(base * width - (resisted ? e.translationX * EDGE_RESISTANCE : e.translationX));
-      const side = e.translationX < 0 ? (hasNext ? 1 : 0) : hasPrevious ? -1 : 0;
+      "worklet";
+      const resisted =
+        (e.translationX < 0 && !hasNext) ||
+        (e.translationX > 0 && !hasPrevious);
+      position.set(
+        base * width -
+          (resisted ? e.translationX * EDGE_RESISTANCE : e.translationX),
+      );
+      const side =
+        e.translationX < 0 ? (hasNext ? 1 : 0) : hasPrevious ? -1 : 0;
       if (side !== revealingSide.get()) {
         revealingSide.set(side);
-        scheduleOnRN(setRevealingKey, side === 1 ? nextKey : side === -1 ? previousKey : null);
+        scheduleOnRN(
+          setRevealingKey,
+          side === 1 ? nextKey : side === -1 ? previousKey : null,
+        );
       }
     },
     onDeactivate: (e) => {
-      'worklet';
+      "worklet";
       dragging.set(false);
       const threshold = width * SWIPE_DISTANCE_RATIO;
-      if (hasNext && (e.translationX < -threshold || e.velocityX < -SWIPE_VELOCITY)) {
+      if (
+        hasNext &&
+        (e.translationX < -threshold || e.velocityX < -SWIPE_VELOCITY)
+      ) {
         // Only a swipe by hand counts as learning it, not a video ending on its own.
         scheduleOnRN(swipeHint.markSwiped);
-        position.set(withTiming((base + 1) * width, { duration: SETTLE_MS }, (finished) => {
-          if (finished) scheduleOnRN(advance);
-        }));
-      } else if (hasPrevious && (e.translationX > threshold || e.velocityX > SWIPE_VELOCITY)) {
+        position.set(
+          withTiming(
+            (base + 1) * width,
+            { duration: SETTLE_MS },
+            (finished) => {
+              if (finished) scheduleOnRN(advance);
+            },
+          ),
+        );
+      } else if (
+        hasPrevious &&
+        (e.translationX > threshold || e.velocityX > SWIPE_VELOCITY)
+      ) {
         scheduleOnRN(swipeHint.markSwiped);
-        position.set(withTiming((base - 1) * width, { duration: SETTLE_MS }, (finished) => {
-          if (finished) scheduleOnRN(retreat);
-        }));
+        position.set(
+          withTiming(
+            (base - 1) * width,
+            { duration: SETTLE_MS },
+            (finished) => {
+              if (finished) scheduleOnRN(retreat);
+            },
+          ),
+        );
       } else {
         position.set(withSpring(base * width, { duration: SETTLE_MS }));
         revealingSide.set(0);
@@ -195,50 +249,72 @@ export function WatchPager({
     ...(hasNext ? [{ item: nextItem, slot: 1 }] : []),
   ];
 
+  const bars = layout === "bars";
+  const shareItem = {
+    item: current,
+    onReported: () => onHideItem(currentKey),
+    onBlocked: onHideUser,
+  };
+
   return (
     <VideoFillProvider>
-      <View style={styles.container}>
-        <GestureDetector gesture={pan}>
-          <View style={StyleSheet.absoluteFill}>
-            {pages.map(({ item, slot }) => (
-              <Slot
-                key={feedItemKey(item)}
-                slot={slot}
-                index={base + slot}
-                width={width}
-                position={position}>
-                {item.type === 'vod' ? (
-                  <VodPage
-                    video={item.video}
-                    active={slot === 0 && focused}
-                    previewing={slot !== 0 && focused && feedItemKey(item) === revealingKey}
-                    onEnded={hasNext ? goNext : undefined}
-                    onError={onError}
-                    onPlaying={onPlaying}
-                    onUpdate={onUpdateVod}
-                  />
-                ) : (
-                  <LivePage
-                    stream={item.stream}
-                    active={slot === 0 && focused}
-                    onError={onError}
-                  />
-                )}
-              </Slot>
-            ))}
-          </View>
-        </GestureDetector>
+      {/* The stage: the whole screen, or the 16:9 strip across the top when stacked. */}
+      <View
+        style={layout === "stacked" ? { height: stageHeight } : styles.stage}
+      >
+        <View style={styles.container}>
+          <GestureDetector gesture={pan}>
+            <View style={StyleSheet.absoluteFill}>
+              {pages.map(({ item, slot }) => (
+                <Slot
+                  key={feedItemKey(item)}
+                  slot={slot}
+                  index={base + slot}
+                  width={width}
+                  position={position}
+                >
+                  {item.type === "vod" ? (
+                    <VodPage
+                      video={item.video}
+                      active={slot === 0 && focused}
+                      previewing={
+                        slot !== 0 &&
+                        focused &&
+                        feedItemKey(item) === revealingKey
+                      }
+                      onEnded={hasNext ? goNext : undefined}
+                      onError={onError}
+                      onPlaying={onPlaying}
+                      onUpdate={onUpdateVod}
+                    />
+                  ) : (
+                    <LivePage
+                      stream={item.stream}
+                      active={slot === 0 && focused}
+                      onError={onError}
+                    />
+                  )}
+                </Slot>
+              ))}
+            </View>
+          </GestureDetector>
+        </View>
+
+        {bars ? (
+          // Fresh per item, so nothing carries over from one video's Share to the next.
+          <ItemShare key={currentKey} {...shareItem} />
+        ) : (
+          <>
+            <StageStats item={current} onUpdateVod={onUpdateVod} />
+            <StageTopBar key={currentKey} {...shareItem} />
+          </>
+        )}
+
+        {/* Without side bars the nudge alone teaches the swipe; the pill would cover the stats. */}
+        {teaching && bars && <SwipeHintPill />}
       </View>
 
-      <ItemShare
-        // Fresh per item, so nothing carries over from one video's Share to the next.
-        key={currentKey}
-        item={current}
-        onReported={() => onHideItem(currentKey)}
-        onBlocked={onHideUser}
-      />
-
-      {teaching && <SwipeHintPill />}
+      {layout === "stacked" && <UpNext items={upcoming} onPick={onPick} />}
     </VideoFillProvider>
   );
 }
@@ -262,18 +338,22 @@ function Slot({ slot, index, width, position, children }: SlotProps) {
   return (
     <Animated.View
       style={[StyleSheet.absoluteFill, style]}
-      pointerEvents={slot === 0 ? 'auto' : 'none'}
+      pointerEvents={slot === 0 ? "auto" : "none"}
       accessibilityElementsHidden={slot !== 0}
-      importantForAccessibility={slot === 0 ? 'auto' : 'no-hide-descendants'}>
+      importantForAccessibility={slot === 0 ? "auto" : "no-hide-descendants"}
+    >
       {children}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  stage: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#000000',
-    overflow: 'hidden',
+    backgroundColor: "#000000",
+    overflow: "hidden",
   },
 });

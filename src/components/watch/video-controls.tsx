@@ -8,7 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProfileButtonSize } from '@/components/profile-button';
 import { ThemedText } from '@/components/themed-text';
-import { SideBarWidth } from '@/components/watch/side-bars';
+import {
+  StatsRowHeight,
+  useStatsRowBottom,
+  useWatchStage,
+} from '@/components/watch/watch-layout';
 import { Spacing } from '@/constants/theme';
 
 const SKIP_SECONDS = 10;
@@ -25,6 +29,11 @@ type VideoControlsProps = {
  */
 export function VideoControls({ player, onInteract }: VideoControlsProps) {
   const insets = useSafeAreaInsets();
+  const { layout, side } = useWatchStage();
+  const statsBottom = useStatsRowBottom();
+  // Under the video between the side bars; with no bars, just above the stats row.
+  const barBottom =
+    layout === 'bars' ? insets.bottom + Spacing.three : statsBottom + StatsRowHeight;
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const { currentTime } = useEvent(player, 'timeUpdate', {
     currentTime: player.currentTime,
@@ -100,10 +109,9 @@ export function VideoControls({ player, onInteract }: VideoControlsProps) {
         style={[
           styles.bottomBar,
           {
-            // Under the video, between the side bars.
-            left: SideBarWidth + Spacing.three,
-            right: SideBarWidth + Spacing.three,
-            bottom: insets.bottom + Spacing.three,
+            left: side + Spacing.three,
+            right: side + Spacing.three,
+            bottom: barBottom,
           },
         ]}>
         <ThemedText type="small" style={styles.time}>
@@ -126,6 +134,27 @@ export function VideoControls({ player, onInteract }: VideoControlsProps) {
           {formatTime(duration)}
         </ThemedText>
       </View>
+    </View>
+  );
+}
+
+/**
+ * The thin progress line along the very bottom of the stage, always showing where the video
+ * is (theater and stacked layouts). The full seek bar still comes up with a tap.
+ */
+export function ProgressLine({ player }: { player: VideoPlayer }) {
+  const { currentTime } = useEvent(player, 'timeUpdate', {
+    currentTime: player.currentTime,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: 0,
+  });
+  const duration = player.duration || 0;
+  const played = duration > 0 ? Math.min(currentTime / duration, 1) : 0;
+
+  return (
+    <View pointerEvents="none" style={styles.line}>
+      <View style={[styles.lineFill, { width: `${played * 100}%` }]} />
     </View>
   );
 }
@@ -205,6 +234,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.3)',
   },
   trackFill: {
+    height: '100%',
+    backgroundColor: '#ffffff',
+  },
+  line: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+  },
+  lineFill: {
     height: '100%',
     backgroundColor: '#ffffff',
   },

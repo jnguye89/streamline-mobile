@@ -5,8 +5,8 @@ import Animated from 'react-native-reanimated';
 import { ThemedText } from '@/components/themed-text';
 import { LiveStats } from '@/components/watch/item-bars';
 import { LiveChannel } from '@/components/watch/live-channel';
-import { SideBarWidth } from '@/components/watch/side-bars';
 import { useFillZoom, usePinchToFill } from '@/components/watch/video-fill';
+import { useWatchStage } from '@/components/watch/watch-layout';
 import type { LiveStream } from '@/data/live-streams';
 
 type LivePageProps = {
@@ -22,11 +22,13 @@ export function LivePage({ stream, active, onError }: LivePageProps) {
   const pinch = usePinchToFill(active);
   // Live video's size isn't known here; the zoom assumes 16:9, which phones broadcast.
   const zoom = useFillZoom(null);
+  // Between the side bars, or edge to edge where there are none.
+  const { side } = useWatchStage();
 
   return (
     <View style={styles.page}>
       {active ? (
-        <Animated.View style={[styles.video, zoom]}>
+        <Animated.View style={[styles.video, { left: side, right: side }, zoom]}>
           <LiveChannel stream={stream} onError={onError} />
         </Animated.View>
       ) : (
@@ -60,8 +62,6 @@ const styles = StyleSheet.create({
   },
   video: {
     ...StyleSheet.absoluteFill,
-    left: SideBarWidth,
-    right: SideBarWidth,
   },
   onVideo: {
     color: '#ffffff',

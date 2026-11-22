@@ -8,6 +8,8 @@ const PAGE_SIZE = 20;
 const PREFETCH_THRESHOLD = 5;
 // Same cadence as streamline-ui; the API drops a stream 15s after its last heartbeat.
 const LIVE_POLL_MS = 15_000;
+// How many items "Up next" lists.
+const UP_NEXT_COUNT = 10;
 
 export type FeedItem = { type: 'vod'; video: Vod } | { type: 'live'; stream: LiveStream };
 
@@ -41,6 +43,7 @@ type Action =
   | { type: 'linkLoaded'; video: Vod | null }
   | { type: 'next' }
   | { type: 'previous' }
+  | { type: 'goTo'; key: string }
   | { type: 'updateCurrentVod'; patch: Partial<Vod> }
   | { type: 'hide'; matches: (item: FeedItem) => boolean };
 
@@ -158,6 +161,10 @@ function reducer(state: State, action: Action): State {
       return { ...state, index: (state.index + 1) % state.items.length };
     case 'previous':
       return { ...state, index: Math.max(0, state.index - 1) };
+    case 'goTo': {
+      const index = state.items.findIndex((item) => feedItemKey(item) === action.key);
+      return index < 0 ? state : { ...state, index };
+    }
     case 'hide':
       return hideItems(state, action.matches);
     case 'updateCurrentVod': {
@@ -250,6 +257,16 @@ export function useWatchFeed() {
 
   const previous = useCallback(() => dispatch({ type: 'previous' }), []);
 
+  /** Jumps straight to an item further along (picked from "Up next"). */
+  const goTo = useCallback(
+    (key: string) => {
+      const target = items.findIndex((item) => feedItemKey(item) === key);
+      if (target >= items.length - PREFETCH_THRESHOLD) void loadMore();
+      dispatch({ type: 'goTo', key });
+    },
+    [items, loadMore]
+  );
+
   const retry = useCallback(() => {
     exhausted.current = false;
     dispatch({ type: 'vodsRetry' });
@@ -287,8 +304,11 @@ export function useWatchFeed() {
     // The neighbors on either side, mounted ahead of time so a swipe can reveal them.
     previousItem: index > 0 ? items[index - 1] : null,
     nextItem: items.length > 1 ? items[(index + 1) % items.length] : null,
+    // What's coming after the current item, for "Up next".
+    upcoming: items.slice(index + 1, index + 1 + UP_NEXT_COUNT),
     next,
     previous,
+    goTo,
     retry,
     updateCurrentVod,
     hideItem,

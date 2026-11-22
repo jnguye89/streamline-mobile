@@ -16,9 +16,9 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { HeartBurst } from '@/components/watch/heart-burst';
 import { likeVod, VodStats } from '@/components/watch/item-bars';
-import { SideBarWidth } from '@/components/watch/side-bars';
 import { useFillZoom, usePinchToFill } from '@/components/watch/video-fill';
-import { VideoControls } from '@/components/watch/video-controls';
+import { ProgressLine, VideoControls } from '@/components/watch/video-controls';
+import { useWatchStage } from '@/components/watch/watch-layout';
 import { Spacing } from '@/constants/theme';
 import { addView, type Vod } from '@/data/videos';
 import { useOpenProfile } from '@/hooks/use-open-profile';
@@ -202,6 +202,8 @@ export function VodPage({
   const { videoTrack } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
   const size = videoTrack?.size;
   const zoom = useFillZoom(size && size.height > 0 ? size.width / size.height : null);
+  // Between the side bars, or edge to edge where there are none.
+  const { layout, side } = useWatchStage();
   // A pinch comes first, so lifting two fingers off after one doesn't also count as a tap.
   const taps = useExclusiveGestures(pinch, doubleTap, singleTap);
   const pageGestures = useSimultaneousGestures(taps, swipeUp);
@@ -217,7 +219,7 @@ export function VodPage({
 
   return (
     <View style={styles.page}>
-      <Animated.View pointerEvents="none" style={[styles.video, zoom]}>
+      <Animated.View pointerEvents="none" style={[styles.video, { left: side, right: side }, zoom]}>
         <VideoView
           // iOS can stop drawing a view that was slid in from off-screen once its player
           // starts. A fresh view for the same player (and its buffer) draws reliably.
@@ -252,12 +254,14 @@ export function VodPage({
       )}
 
       {status === 'error' && (
-        <View pointerEvents="none" style={styles.errorRow}>
+        <View pointerEvents="none" style={[styles.errorRow, { left: side, right: side }]}>
           <ThemedText type="smallBold" style={styles.onVideo}>
             This video couldn&apos;t be played.
           </ThemedText>
         </View>
       )}
+
+      {active && layout !== 'bars' && <ProgressLine player={player} />}
 
       <VodStats video={video} onUpdate={onUpdate} />
 
@@ -292,14 +296,10 @@ const styles = StyleSheet.create({
   },
   video: {
     ...StyleSheet.absoluteFill,
-    left: SideBarWidth,
-    right: SideBarWidth,
   },
   errorRow: {
     position: 'absolute',
     top: Spacing.three,
-    left: SideBarWidth,
-    right: SideBarWidth,
     alignItems: 'center',
   },
   onVideo: {

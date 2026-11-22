@@ -10,7 +10,7 @@ import { blockUser, report, ReportReasons, type ReportTarget } from '@/data/mode
 import { useAuthActions } from '@/hooks/use-auth-actions';
 import { useUsername } from '@/hooks/use-user-profile';
 
-type ShareButtonProps = {
+export type ShareButtonProps = {
   target: ReportTarget;
   /** The web address that's shared. */
   url: string;
@@ -30,7 +30,30 @@ type ShareButtonProps = {
  * content (Guideline 1.2). Reporting and blocking need an account, so signed out they ask you
  * to log in first.
  */
-export function ShareButton({
+export function ShareButton(props: ShareButtonProps) {
+  const { open, copied } = useShareMenu(props);
+
+  return (
+    <>
+      <BarButton
+        side="right"
+        row={3}
+        icon={<SkriinIcon name="share" size={BarIconSize} />}
+        label="Share"
+        accessibilityLabel={`Share this ${props.noun}`}
+        onPress={() => open()}
+      />
+      {copied && <HintPill text="Link copied" />}
+    </>
+  );
+}
+
+/**
+ * The share / report / block sheet behind Share, for any button that opens it. `open` takes
+ * extra choices to list first (the "…" menu adds Get a TV); `copied` is true for a moment
+ * after the link is copied, for a "Link copied" pill.
+ */
+export function useShareMenu({
   target,
   url,
   ownerId,
@@ -116,8 +139,9 @@ export function ShareButton({
       ],
     );
 
-  const open = () =>
+  const open = (extra: MenuOption[] = []) =>
     showMenu([
+      ...extra,
       { label: `Share this ${noun}…`, onPress: shareLink },
       { label: 'Copy link', onPress: copyLink },
       ...(isOwn
@@ -136,22 +160,10 @@ export function ShareButton({
           ]),
     ]);
 
-  return (
-    <>
-      <BarButton
-        side="right"
-        row={3}
-        icon={<SkriinIcon name="share" size={BarIconSize} />}
-        label="Share"
-        accessibilityLabel={`Share this ${noun}`}
-        onPress={open}
-      />
-      {copied && <HintPill text="Link copied" />}
-    </>
-  );
+  return { open, copied };
 }
 
-type MenuOption = { label: string; destructive?: boolean; onPress: () => void };
+export type MenuOption = { label: string; destructive?: boolean; onPress: () => void };
 
 /** An action sheet on iOS; Android has none built in, so a dialog with the same choices. */
 function showMenu(options: MenuOption[]) {

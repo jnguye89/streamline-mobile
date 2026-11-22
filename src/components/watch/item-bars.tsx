@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { SkriinIcon } from '@/components/skriin-icon';
-import { ShareButton } from '@/components/watch/content-menu-button';
+import { ShareButton, type ShareButtonProps } from '@/components/watch/content-menu-button';
 import { LikeColor } from '@/components/watch/heart-burst';
 import { OwnerAvatar } from '@/components/watch/owner-avatar';
 import { BarButton, BarFont, BarIconSize } from '@/components/watch/side-bars';
@@ -18,7 +18,7 @@ export function likeVod(video: Vod, onUpdate: (patch: Partial<Vod>) => void) {
   addLike(video.id).catch(() => {});
 }
 
-type ItemShareProps = {
+export type ItemShareProps = {
   /** The item on screen. */
   item: FeedItem;
   /** Reported: take this item out of the feed. */
@@ -31,26 +31,29 @@ type ItemShareProps = {
  * Share (with report / block in its sheet) for the item on screen, third down the right bar.
  * Drawn over the pager rather than inside each page, so it stays still while videos swipe.
  */
-export function ItemShare({ item, onReported, onBlocked }: ItemShareProps) {
-  return item.type === 'live' ? (
-    <ShareButton
-      target={{ channelName: item.stream.channelName }}
-      url={WatchUrl}
-      ownerId={item.stream.userId}
-      noun="live stream"
-      onReported={onReported}
-      onBlocked={onBlocked}
-    />
-  ) : (
-    <ShareButton
-      target={{ videoId: item.video.id }}
-      url={`${WatchUrl}/${item.video.id}`}
-      ownerId={item.video.user}
-      noun="video"
-      onReported={onReported}
-      onBlocked={onBlocked}
-    />
-  );
+export function ItemShare(props: ItemShareProps) {
+  return <ShareButton {...shareProps(props)} />;
+}
+
+/** What the share sheet needs for the item on screen: its link, its owner and what it is. */
+export function shareProps({ item, onReported, onBlocked }: ItemShareProps): ShareButtonProps {
+  return item.type === 'live'
+    ? {
+        target: { channelName: item.stream.channelName },
+        url: WatchUrl,
+        ownerId: item.stream.userId,
+        noun: 'live stream',
+        onReported,
+        onBlocked,
+      }
+    : {
+        target: { videoId: item.video.id },
+        url: `${WatchUrl}/${item.video.id}`,
+        ownerId: item.video.user,
+        noun: 'video',
+        onReported,
+        onBlocked,
+      };
 }
 
 /**

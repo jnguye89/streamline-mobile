@@ -2,13 +2,14 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { OnVideoShadow } from '@/components/user-mark';
+import { SideBarWidth, useBarsHidden } from '@/components/watch/watch-layout';
 
 /**
  * The watch screen is a black bar on each side with the video between them. Horizontal video
  * keeps its shape in the space left over (about 16:9 on an iPhone in landscape), so nothing
  * is cropped. Every button sits centred across its bar.
  */
-export const SideBarWidth = 80;
+export { SideBarWidth };
 
 /**
  * The four spots each bar has (layout D2), as the distance from the screen edge to the spot's
@@ -46,8 +47,13 @@ type BarSlotProps = {
   children: ReactNode;
 };
 
-/** Centres its child across one of the side bars, in one of the four rows. */
+/**
+ * Centres its child across one of the side bars, in one of the four rows. Nothing, where the
+ * watch screen's layout has no side bars (see watch-layout).
+ */
 export function BarSlot({ side, row, children }: BarSlotProps) {
+  const hidden = useBarsHidden();
+  if (hidden) return null;
   const fromTop = row === 1 ? BarPosition.first : row === 2 ? BarPosition.second : undefined;
   const fromBottom =
     row === 3 ? BarPosition.thirdFromBottom : row === 4 ? BarPosition.fourthFromBottom : undefined;

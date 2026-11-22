@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
+import { PhoneMaxSide } from '@/components/watch/watch-layout';
 import { Spacing } from '@/constants/theme';
 import { type Intro, pickIntro } from '@/data/intros';
 
@@ -52,17 +53,29 @@ type Props = {
  * prompt stands in, and turning the phone ends that one. Either way the app then locks to
  * landscape (behind a dip to black when the screen was held upright) and fades into the feed,
  * which loads underneath meanwhile. Opened in landscape already, it goes straight through.
+ *
+ * Only a regular iPhone gets the intro and the lock. Anything wider (the iPhone Duo, folded or
+ * open) has no intro and no lock: the feed follows the screen's shape. The Duo can't take a lock
+ * anyway: opened, iOS decides its orientation, and a landscape lock set while it was folded can
+ * keep it from turning upright until the app is relaunched.
  */
 export function RotateIntro({ children, onReady, play }: Props) {
   // What's on screen is the signal, not the device's reported orientation, which can lag or
   // disagree: wider than tall means the person is already holding it sideways.
   const { width, height } = useWindowDimensions();
+  // A regular iPhone is watched in landscape; anything wider turns freely.
+  const phone = Math.min(width, height) <= PhoneMaxSide;
+  const passThrough = width > height || !phone;
   // null when the still prompt stands in.
-  const [intro, setIntro] = useState<Intro | null>(() => (width > height ? null : pickIntro()));
+  const [intro, setIntro] = useState<Intro | null>(() => (passThrough ? null : pickIntro()));
   // The still prompt's picture: the failed intro's poster, else the beach.
   const [fallbackPoster, setFallbackPoster] = useState<number>(Beach);
   const [finished, setFinished] = useState(false);
-  const done = finished || width > height;
+  const done = finished || passThrough;
+
+  // Once through, it stays through: a window that later turns upright doesn't bring the intro
+  // back.
+  if (passThrough && !finished) setFinished(true);
   // The black that covers the switch to landscape.
   const [dip, setDip] = useState(false);
   const [showTapHint, setShowTapHint] = useState(false);
@@ -75,14 +88,18 @@ export function RotateIntro({ children, onReady, play }: Props) {
     );
   }, [intro, done]);
 
-  // From here on the app only runs in landscape (only this screen may be upright).
+  // From here on a regular iPhone only runs in landscape (only this screen may be upright).
+  // Anything wider is never locked, so there's nothing to undo.
   useEffect(() => {
-    if (!done) return;
+    if (!done || !phone) return;
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch((e) =>
       console.warn('Couldn’t lock to landscape:', e)
     );
-    // Opened sideways, the intro never draws, so there's nothing to wait for.
-    onReady();
+  }, [done, phone]);
+
+  // Opened sideways or wider than a phone, the intro never draws, so there's nothing to wait for.
+  useEffect(() => {
+    if (done) onReady();
   }, [done, onReady]);
 
   // Once it's black, turn the screen; it's done when the turn lands (or can't happen).

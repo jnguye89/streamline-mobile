@@ -1,9 +1,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
 import { usePinchGesture } from 'react-native-gesture-handler';
 import { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { SideBarWidth } from '@/components/watch/side-bars';
+import { useWatchStage } from '@/components/watch/watch-layout';
 
 // How far the fingers have to spread or close before the picture changes.
 const PINCH_OUT = 1.08;
@@ -18,12 +17,19 @@ type VideoFill = { fill: boolean; setFill: (fill: boolean) => void };
 const VideoFillContext = createContext<VideoFill>({ fill: false, setFill: () => {} });
 
 /**
- * Whether videos fill the whole screen (pinched out) or keep their shape between the side
- * bars (pinched in, the default). One setting for the whole feed, so it carries over as
- * videos swipe by.
+ * Whether videos fill the stage (pinched out) or keep their own shape (pinched in). Between
+ * the side bars they keep their shape until pinched out; with no side bars (theater and
+ * stacked) they fill until pinched in. One setting for the whole feed, so it carries over as
+ * videos swipe by, kept apart for the two so a choice on one screen of the Duo doesn't
+ * follow you to the other.
  */
 export function VideoFillProvider({ children }: { children: ReactNode }) {
-  const [fill, setFill] = useState(false);
+  const { layout } = useWatchStage();
+  const bars = layout === 'bars';
+  const [choice, setChoice] = useState<{ bars?: boolean; open?: boolean }>({});
+  const fill = (bars ? choice.bars : choice.open) ?? !bars;
+  const setFill = (value: boolean) =>
+    setChoice((current) => ({ ...current, [bars ? 'bars' : 'open']: value }));
   return (
     <VideoFillContext.Provider value={{ fill, setFill }}>{children}</VideoFillContext.Provider>
   );
@@ -56,10 +62,11 @@ export function usePinchToFill(enabled: boolean) {
  */
 export function useFillZoom(aspect: number | null | undefined) {
   const { fill } = useVideoFill();
-  const { width, height } = useWindowDimensions();
+  // The stage the page fills: the screen, or the strip across the top when stacked.
+  const { width, height, side } = useWatchStage();
 
-  // Where the picture sits inside the box between the bars, keeping its shape.
-  const boxWidth = width - 2 * SideBarWidth;
+  // Where the picture sits inside the box between the bars (if any), keeping its shape.
+  const boxWidth = width - 2 * side;
   const ratio = aspect && aspect > 0 ? aspect : DEFAULT_ASPECT;
   const shownWidth = Math.min(boxWidth, height * ratio);
   const shownHeight = shownWidth / ratio;

@@ -1,36 +1,52 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ProfileIdentity } from '@/components/profile/profile-identity';
-import { UserVideos } from '@/components/profile/user-videos';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { ProfileColors } from '@/components/profile/profile-colors';
+import { ProfileGrid, ProfileVideosWaiting, useProfileMargins } from '@/components/profile/profile-grid';
+import { ProfileHeader } from '@/components/profile/profile-header';
+import { VideoCard } from '@/components/profile/video-card';
+import { VideoOverlay } from '@/components/profile/video-overlay';
+import { VisitorPanel } from '@/components/profile/visitor-panel';
 import { blockUser, getBlockedUsers, unblockUser } from '@/data/moderation';
+import type { Vod } from '@/data/videos';
+import { useProfileVideos } from '@/hooks/use-profile-videos';
 import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
- * Another user's profile — their name and uploaded videos — like streamline-ui's /profile/:id.
- * Opened from the video being watched. `id` is their Auth0 user id. Signed in, you can block
- * or unblock them here; blocked, their videos stay hidden.
+ * Another user's profile — their name and videos — like streamline-ui's /profile/:id. Opened
+ * from the video being watched. `id` is their Auth0 user id. Signed in, you can block or
+ * unblock them here; blocked, their videos stay hidden.
  */
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth0();
+  if (user?.sub === id) return <Redirect href="/profile" />;
+  return <VisitedProfile key={id} id={id} />;
+}
+
+function VisitedProfile({ id }: { id: string }) {
+  const { user } = useAuth0();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { left, right } = useProfileMargins();
   const profile = useUserProfile(id);
   const username = profile?.username ?? null;
-  const canBlock = !!user && user.sub !== id;
+  const list = useProfileVideos(id);
+  const [playing, setPlaying] = useState<Vod | null>(null);
+  const canBlock = !!user;
 
-  // Unknown until the block list loads; the header button waits for it.
+  // Unknown until the block list loads; the Block button waits for it.
   const [blocked, setBlocked] = useState<boolean | null>(null);
   useEffect(() => {
     if (!canBlock) return;
     let cancelled = false;
     getBlockedUsers()
-      .then((list) => {
-        if (!cancelled) setBlocked(list.some((u) => u.auth0UserId === id));
+      .then((users) => {
+        if (!cancelled) setBlocked(users.some((u) => u.auth0UserId === id));
       })
       .catch((e) => console.warn('Couldn’t load blocked users:', e));
     return () => {
@@ -42,7 +58,10 @@ export default function UserProfileScreen() {
   const toggleBlock = () => {
     if (blocked) {
       unblockUser(id)
-        .then(() => setBlocked(false))
+        .then(() => {
+          setBlocked(false);
+          list.refresh();
+        })
         .catch((e) => {
           console.warn('Unblock failed:', e);
           Alert.alert('Couldn’t unblock', 'Please check your connection and try again.');
@@ -69,50 +88,53 @@ export default function UserProfileScreen() {
     ]);
   };
 
+  const videos = blocked ? [] : list.videos;
+
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: username ?? 'Profile',
-          // Until the username loads (or if the user can't be found), just "Profile".
-          headerTitle: username
-            ? () => <ProfileIdentity userId={id} name={username} picture={profile?.picture} />
-            : undefined,
-          headerRight:
-            canBlock && blocked !== null
-              ? () => (
-                  <Pressable accessibilityRole="button" onPress={toggleBlock} hitSlop={Spacing.two}>
-                    <ThemedText type="smallBold" themeColor="textSecondary">
-                      {blocked ? 'Unblock' : 'Block'}
-                    </ThemedText>
-                  </Pressable>
-                )
-              : undefined,
-        }}
+    <View style={styles.screen}>
+      <StatusBar style="light" />
+      <ProfileHeader
+        width={width - left - right}
+        top={insets.top}
+        left={left}
+        right={right}
+        userId={id}
+        name={username}
+        photo={profile?.picture ?? null}
       />
-      <ThemedView style={styles.screen}>
-        {blocked ? (
-          <View style={styles.centered}>
-            <ThemedText themeColor="textSecondary">You blocked {name}.</ThemedText>
-          </View>
-        ) : (
-          <UserVideos
-            userId={id}
-            own={id === user?.sub}
-          />
-        )}
-      </ThemedView>
-    </>
+      {videos ? (
+        <ProfileGrid
+          left={left}
+          right={right}
+          videos={videos}
+          list={list}
+          empty={blocked ? `You blocked ${name}.` : 'No videos yet.'}
+          renderCard={(video, cardWidth) => (
+            <VideoCard video={video} width={cardWidth} viewer onPress={() => setPlaying(video)} />
+          )}
+          panelHeight={250}
+          panel={
+            <VisitorPanel
+              userId={id}
+              name={username}
+              photo={profile?.picture ?? null}
+              videoCount={videos.length}
+              blocked={canBlock ? blocked : null}
+              onToggleBlock={toggleBlock}
+            />
+          }
+        />
+      ) : (
+        <ProfileVideosWaiting list={list} />
+      )}
+      {playing && <VideoOverlay video={playing} onClose={() => setPlaying(null)} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: ProfileColors.background,
   },
 });

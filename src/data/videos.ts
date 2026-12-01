@@ -2,7 +2,11 @@
  * Video-on-demand client for the Streamline API — mirrors streamline-ui's VideoService.
  */
 
+import { File, FileMode } from 'expo-file-system';
+
 import { apiFetch } from '@/data/api-client';
+import type { VideoVisibility, VideoVisibilityState } from '@/data/video-visibility';
+import { stripVideoMetadata } from '@/lib/strip-video-metadata';
 
 /** Raw record returned by `GET /video` (the API's VideoDto). */
 type VideoDto = {
@@ -17,9 +21,13 @@ type VideoDto = {
   liked?: boolean;
   source?: string;
   externalId?: string;
+  visibility?: VideoVisibility;
+  rentPriceCents?: number | null;
+  buyPriceCents?: number | null;
+  createdAt?: string;
 };
 
-export type Vod = {
+export type Vod = VideoVisibilityState & {
   id: number;
   title: string;
   user: string | null;
@@ -29,6 +37,8 @@ export type Vod = {
   viewCount: number;
   likeCount: number;
   liked: boolean;
+  /** When it was uploaded or recorded (ISO), if the API says. */
+  createdAt: string | null;
 };
 
 // YouTube entries only carry an iframe embed URL, which the native player can't play.
@@ -49,6 +59,11 @@ function toVod(v: VideoDto): Vod | null {
     viewCount: v.viewCount ?? 0,
     likeCount: v.likeCount ?? 0,
     liked: v.liked ?? false,
+    createdAt: v.createdAt ?? null,
+    // Everything was free before types existed, and an older API doesn't send one.
+    visibility: v.visibility ?? 'free',
+    rentPriceCents: v.rentPriceCents ?? null,
+    buyPriceCents: v.buyPriceCents ?? null,
   };
 }
 
@@ -85,4 +100,81 @@ export async function addView(id: number): Promise<void> {
 
 export async function addLike(id: number): Promise<void> {
   await apiFetch(`/video/${id}/like`, { method: 'POST' });
+}
+
+/** Who can watch one of your own videos, and its rent/buy prices. Returns what was saved. */
+export async function setVideoVisibility(
+  id: number,
+  change: VideoVisibilityState
+): Promise<VideoVisibilityState> {
+  const res = await apiFetch(`/video/${id}/visibility`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(change),
+  });
+  if (!res.ok) throw new Error(`PATCH /video/visibility failed (${res.status}): ${await res.text()}`);
+  const { visibility, rentPriceCents, buyPriceCents }: VideoVisibilityState = await res.json();
+  return { visibility, rentPriceCents, buyPriceCents };
+}
+
+/** Takes the location out of a picked video's copy (the picker's own, never the library's). */
+async function removeLocation(file: File) {
+  const handle = file.open(FileMode.ReadWrite);
+  try {
+    await stripVideoMetadata({
+      // Number(): these can arrive as BigInts, like the upload's byte counts.
+      size: Number(handle.size),
+      read: (offset, length) => {
+        handle.offset = offset;
+        return handle.readBytes(length);
+      },
+      write: async (offset, bytes) => {
+        handle.offset = offset;
+        await handle.writeBytes(bytes);
+      },
+    });
+  } finally {
+    handle.close();
+  }
+}
+
+/**
+ * Uploads a video from the phone, without its location: straight from disk to storage with a presigned link, then
+ * registered with the API, like the web. Returns the new video's id.
+ */
+export async function uploadVideo(
+  { uri, name, mimeType }: { uri: string; name: string; mimeType: string },
+  onProgress: (fraction: number) => void
+): Promise<number | null> {
+  // First, so a video that can't be cleaned is never sent.
+  const file = new File(uri);
+  await removeLocation(file);
+
+  const json = { 'Content-Type': 'application/json' };
+  const presign = await apiFetch('/video/presign', {
+    method: 'POST',
+    headers: json,
+    body: JSON.stringify({ fileName: name, mimeType }),
+  });
+  if (!presign.ok) throw new Error(`POST /video/presign failed with ${presign.status}`);
+  const { uploadUrl, key }: { uploadUrl: string; key: string } = await presign.json();
+
+  const put = await file.upload(uploadUrl, {
+    httpMethod: 'PUT',
+    // The link is signed for this exact type.
+    headers: { 'Content-Type': mimeType },
+    // A background transfer retries for days when the network drops; failing says so now.
+    sessionType: 'foreground',
+    onProgress: ({ bytesSent, totalBytes }) => {
+      // iOS hands these over as BigInts, whatever their type says.
+      const total = Number(totalBytes);
+      if (total > 0) onProgress(Number(bytesSent) / total);
+    },
+  });
+  if (put.status < 200 || put.status >= 300) throw new Error(`Upload failed with ${put.status}`);
+
+  const res = await apiFetch('/video', { method: 'POST', headers: json, body: JSON.stringify({ key }) });
+  if (!res.ok) throw new Error(`POST /video failed with ${res.status}`);
+  const saved: { id?: number } = await res.json();
+  return saved.id ?? null;
 }

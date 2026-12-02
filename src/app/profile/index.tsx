@@ -8,7 +8,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountMenu } from '@/components/profile/account-menu';
 import { MyVideos } from '@/components/profile/my-videos';
 import { ProfileColors } from '@/components/profile/profile-colors';
-import { backWidth, ProfileHeader, ProfileHeaderHeight } from '@/components/profile/profile-header';
+import { MyChannelTab } from '@/components/profile/my-channel';
+import {
+  backWidth,
+  ProfileHeader,
+  ProfileHeaderHeight,
+  type ProfileTab,
+} from '@/components/profile/profile-header';
 import { useProfileMargins } from '@/components/profile/profile-grid';
 import { VideoOverlay } from '@/components/profile/video-overlay';
 import { isDefaultAuth0Avatar } from '@/data/users';
@@ -17,8 +23,8 @@ import { useChangePhoto } from '@/hooks/use-change-photo';
 import { useUsername } from '@/hooks/use-user-profile';
 
 /**
- * The signed-in user's own profile: their videos and who can watch each, with their account
- * behind their name. The phone's version of streamline-ui's /profile.
+ * The signed-in user's own profile: their videos and who can watch each, their channel, with
+ * their account behind their name. The phone's version of streamline-ui's /profile.
  */
 export default function MyProfileScreen() {
   const { user } = useAuth0();
@@ -31,6 +37,7 @@ export default function MyProfileScreen() {
   const { changePhoto, uploading, uploaded } = useChangePhoto(user?.sub ?? null);
   const [playing, setPlaying] = useState<Vod | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tab, setTab] = useState<ProfileTab>('videos');
 
   if (!user) {
     return (
@@ -58,9 +65,15 @@ export default function MyProfileScreen() {
         userId={user.sub}
         name={name}
         photo={photo}
+        tab={tab}
+        onTab={setTab}
         own={{ uploadingPhoto: uploading, menuOpen, onMenu: () => setMenuOpen(true) }}
       />
-      <MyVideos userId={user.sub} left={left} right={right} onPlay={setPlaying} />
+      {tab === 'videos' ? (
+        <MyVideos userId={user.sub} left={left} right={right} onPlay={setPlaying} />
+      ) : (
+        <MyChannelTab userId={user.sub} left={left} right={right} />
+      )}
       {menuOpen && (
         <AccountMenu
           userId={user.sub}

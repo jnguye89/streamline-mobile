@@ -161,8 +161,8 @@ export function VisibilityPanel({
       <View style={styles.grow} />
       <ChannelRow
         title={bulk ? 'Add to my channel' : 'On my channel'}
-        // There's no channel yet, on the phone or the TV.
-        sub={!bulk && current === 'private' ? 'Publish it first' : 'Not available yet'}
+        // Set up in the Channel tab, where videos are added and ordered.
+        sub={!bulk && current === 'private' ? 'Publish it first' : 'In the Channel tab'}
         bulk={bulk}
       />
     </PanelScroll>

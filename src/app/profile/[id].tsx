@@ -1,13 +1,14 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useAuth0 } from 'react-native-auth0';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChannelPlayer } from '@/components/profile/channel-player';
 import { ProfileColors } from '@/components/profile/profile-colors';
 import { ProfileGrid, ProfileVideosWaiting, useProfileMargins } from '@/components/profile/profile-grid';
-import { ProfileHeader } from '@/components/profile/profile-header';
+import { ProfileHeader, type ProfileTab } from '@/components/profile/profile-header';
 import { VideoCard } from '@/components/profile/video-card';
 import { VideoOverlay } from '@/components/profile/video-overlay';
 import { VisitorPanel } from '@/components/profile/visitor-panel';
@@ -17,7 +18,7 @@ import { useProfileVideos } from '@/hooks/use-profile-videos';
 import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
- * Another user's profile — their name and videos — like streamline-ui's /profile/:id. Opened
+ * Another user's profile — their name, videos and channel (looping) — like streamline-ui's /profile/:id. Opened
  * from the video being watched. `id` is their Auth0 user id. Signed in, you can block or
  * unblock them here; blocked, their videos stay hidden.
  */
@@ -37,6 +38,7 @@ function VisitedProfile({ id }: { id: string }) {
   const username = profile?.username ?? null;
   const list = useProfileVideos(id);
   const [playing, setPlaying] = useState<Vod | null>(null);
+  const [tab, setTab] = useState<ProfileTab>('videos');
   const canBlock = !!user;
 
   // Unknown until the block list loads; the Block button waits for it.
@@ -101,8 +103,18 @@ function VisitedProfile({ id }: { id: string }) {
         userId={id}
         name={username}
         photo={profile?.picture ?? null}
+        tab={tab}
+        onTab={setTab}
       />
-      {videos ? (
+      {tab === 'channel' ? (
+        blocked ? (
+          <View style={styles.centered}>
+            <Text style={styles.message}>You blocked {name}.</Text>
+          </View>
+        ) : (
+          <ChannelPlayer userId={id} name={name} left={left} right={right} />
+        )
+      ) : videos ? (
         <ProfileGrid
           left={left}
           right={right}
@@ -136,5 +148,15 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: ProfileColors.background,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  message: {
+    color: ProfileColors.secondary,
+    fontSize: 15,
+    fontWeight: '500',
   },
 });

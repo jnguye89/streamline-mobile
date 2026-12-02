@@ -74,6 +74,7 @@ function WatchFeed() {
           onNext={feed.next}
           onPrevious={feed.previous}
           onUpdateVod={feed.updateCurrentVod}
+          onSeekChannel={feed.seekChannel}
           onHideItem={feed.hideItem}
           onHideUser={feed.hideUser}
           focused={focused}

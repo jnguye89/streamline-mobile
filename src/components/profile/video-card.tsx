@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ProfileColors } from '@/components/profile/profile-colors';
@@ -18,22 +19,38 @@ type VideoCardProps = {
   selecting?: boolean;
   /** Someone else's video. */
   viewer?: boolean;
+  /** Choosing videos for your channel: a + on the ones that can go on it; the others dim. */
+  adding?: 'add' | 'blocked';
   onPress: () => void;
 };
 
 /** One of a profile's videos in the grid: its still, who can watch, views and length. */
-export function VideoCard({ video, width, selected, selecting, viewer, onPress }: VideoCardProps) {
+export function VideoCard({ video, width, selected, selecting, viewer, adding, onPress }: VideoCardProps) {
   const preview = useVideoPreview(video);
   const still = video.thumbnail ?? preview?.thumbnail;
-  const length = preview?.duration ? formatClock(preview.duration) : null;
+  const seconds = video.duration ?? preview?.duration;
+  const length = seconds ? formatClock(seconds) : null;
 
   return (
     <Pressable
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : { selected }}
-      accessibilityLabel={[viewer && 'Play video', chipLabel(video), length, `${video.viewCount} views`].filter(Boolean).join(', ')}
+      accessibilityLabel={[
+        viewer && 'Play video',
+        adding === 'add' && 'Add to channel',
+        chipLabel(video),
+        length,
+        `${video.viewCount} views`,
+      ]
+        .filter(Boolean)
+        .join(', ')}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, { width }, pressed && styles.pressed]}>
+      style={({ pressed }) => [
+        styles.card,
+        { width },
+        adding === 'blocked' && styles.blocked,
+        pressed && styles.pressed,
+      ]}>
       {still ? <Image source={still} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
 
       <VisibilityChip video={video} viewer={viewer} />
@@ -44,6 +61,16 @@ export function VideoCard({ video, width, selected, selecting, viewer, onPress }
       {length && (
         <View pointerEvents="none" style={[styles.chip, styles.length]}>
           <Text style={styles.chipText}>{length}</Text>
+        </View>
+      )}
+      {adding === 'add' && (
+        <View pointerEvents="none" style={styles.add}>
+          <SymbolView
+            name={{ ios: 'plus', android: 'add', web: 'add' }}
+            tintColor="#111111"
+            size={13}
+            weight="semibold"
+          />
         </View>
       )}
       {selected && <View pointerEvents="none" style={styles.ring} />}
@@ -68,6 +95,20 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  blocked: {
+    opacity: 0.55,
+  },
+  add: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
   },
   ring: {
     ...StyleSheet.absoluteFill,

@@ -14,6 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { ChannelPage } from "@/components/watch/channel-page";
 import { ItemShare } from "@/components/watch/item-bars";
 import { LivePage } from "@/components/watch/live-page";
 import {
@@ -30,7 +31,11 @@ import { VideoFillProvider } from "@/components/watch/video-fill";
 import { VodPage } from "@/components/watch/vod-page";
 import { useWatchStage } from "@/components/watch/watch-layout";
 import type { Vod } from "@/data/videos";
-import { type FeedItem, feedItemKey } from "@/hooks/use-watch-feed";
+import {
+  type FeedItem,
+  feedItemKey,
+  feedItemVideo,
+} from "@/hooks/use-watch-feed";
 
 // Stop auto-skipping broken videos after this many in a row, so a dead network or a
 // feed of expired links doesn't spin through the playlist forever.
@@ -53,6 +58,8 @@ type WatchPagerProps = {
   onNext: () => void;
   onPrevious: () => void;
   onUpdateVod: (patch: Partial<Vod>) => void;
+  /** Moves a channel (by feedItemKey) on to another of its videos. */
+  onSeekChannel: (key: string, position: number) => void;
   /** Takes a reported item out of the feed, by feedItemKey. */
   onHideItem: (key: string) => void;
   /** Takes a blocked user's items out of the feed. */
@@ -78,6 +85,7 @@ export function WatchPager({
   onNext,
   onPrevious,
   onUpdateVod,
+  onSeekChannel,
   onHideItem,
   onHideUser,
   focused,
@@ -250,6 +258,8 @@ export function WatchPager({
   ];
 
   const bars = layout === "bars";
+  // On a channel, Share is for the video playing now, fresh for each one.
+  const shareKey = `${currentKey}:${feedItemVideo(current)?.id ?? ""}`;
   const shareItem = {
     item: current,
     onReported: () => onHideItem(currentKey),
@@ -273,7 +283,25 @@ export function WatchPager({
                   width={width}
                   position={position}
                 >
-                  {item.type === "vod" ? (
+                  {item.type === "channel" ? (
+                    <ChannelPage
+                      channel={item.channel}
+                      position={item.position}
+                      active={slot === 0 && focused}
+                      previewing={
+                        slot !== 0 &&
+                        focused &&
+                        feedItemKey(item) === revealingKey
+                      }
+                      onSeek={(position) =>
+                        onSeekChannel(feedItemKey(item), position)
+                      }
+                      onEnded={hasNext ? goNext : undefined}
+                      onError={onError}
+                      onPlaying={onPlaying}
+                      onUpdate={onUpdateVod}
+                    />
+                  ) : item.type === "vod" ? (
                     <VodPage
                       video={item.video}
                       active={slot === 0 && focused}
@@ -302,11 +330,11 @@ export function WatchPager({
 
         {bars ? (
           // Fresh per item, so nothing carries over from one video's Share to the next.
-          <ItemShare key={currentKey} {...shareItem} />
+          <ItemShare key={shareKey} {...shareItem} />
         ) : (
           <>
             <StageStats item={current} onUpdateVod={onUpdateVod} />
-            <StageTopBar key={currentKey} {...shareItem} />
+            <StageTopBar key={shareKey} {...shareItem} />
           </>
         )}
 

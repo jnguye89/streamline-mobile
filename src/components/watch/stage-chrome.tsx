@@ -24,7 +24,7 @@ import type { Vod } from '@/data/videos';
 import { useAuthActions } from '@/hooks/use-auth-actions';
 import { useOpenProfile } from '@/hooks/use-open-profile';
 import { useUsername, useUserProfile } from '@/hooks/use-user-profile';
-import { type FeedItem, feedItemKey, feedItemOwner } from '@/hooks/use-watch-feed';
+import { type FeedItem, feedItemKey, feedItemOwner, feedItemVideo } from '@/hooks/use-watch-feed';
 import { formatCount } from '@/lib/format-count';
 
 /*
@@ -243,7 +243,7 @@ export function StageStats({
   const profile = useUserProfile(ownerId);
   const name = profile?.username ?? (item.type === 'live' ? item.stream.username : null);
   const openProfile = useOpenProfile();
-  const video = item.type === 'vod' ? item.video : null;
+  const video = feedItemVideo(item);
 
   return (
     <View
@@ -327,10 +327,13 @@ export function UpNext({ items, onPick }: { items: FeedItem[]; onPick: (key: str
 function UpNextRow({ item, onPick }: { item: FeedItem; onPick: (key: string) => void }) {
   const profile = useUserProfile(feedItemOwner(item));
   const name = profile?.username ?? (item.type === 'live' ? item.stream.username : null) ?? '';
+  const video = feedItemVideo(item);
   const detail =
-    item.type === 'vod'
-      ? `${formatCount(item.video.viewCount)} views · ${formatCount(item.video.likeCount)} likes`
-      : 'Live now';
+    item.type === 'channel'
+      ? channelDetail(item.channel.videos.length, item.channel.loop)
+      : video
+        ? `${formatCount(video.viewCount)} views · ${formatCount(video.likeCount)} likes`
+        : 'Live now';
 
   return (
     <Pressable
@@ -339,8 +342,8 @@ function UpNextRow({ item, onPick }: { item: FeedItem; onPick: (key: string) => 
       onPress={() => onPick(feedItemKey(item))}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={styles.thumb}>
-        {item.type === 'vod' && item.video.thumbnail ? (
-          <Image source={item.video.thumbnail} style={StyleSheet.absoluteFill} contentFit="cover" />
+        {video?.thumbnail ? (
+          <Image source={video.thumbnail} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : item.type === 'live' ? (
           <LiveMark />
         ) : null}
@@ -355,6 +358,13 @@ function UpNextRow({ item, onPick }: { item: FeedItem; onPick: (key: string) => 
       </View>
     </Pressable>
   );
+}
+
+/** "Channel · 12 videos · loops" */
+export function channelDetail(count: number, loop: boolean) {
+  return ['Channel', `${count} ${count === 1 ? 'video' : 'videos'}`, loop && 'loops']
+    .filter(Boolean)
+    .join(' · ');
 }
 
 const MutedColor = 'rgba(255,255,255,0.6)';

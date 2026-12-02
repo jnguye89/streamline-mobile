@@ -9,7 +9,7 @@ import type { VideoVisibility, VideoVisibilityState } from '@/data/video-visibil
 import { stripVideoMetadata } from '@/lib/strip-video-metadata';
 
 /** Raw record returned by `GET /video` (the API's VideoDto). */
-type VideoDto = {
+export type VideoDto = {
   id?: number;
   user: string | null;
   videoPath: string;
@@ -24,6 +24,7 @@ type VideoDto = {
   visibility?: VideoVisibility;
   rentPriceCents?: number | null;
   buyPriceCents?: number | null;
+  durationSeconds?: number | null;
   createdAt?: string;
 };
 
@@ -39,12 +40,14 @@ export type Vod = VideoVisibilityState & {
   liked: boolean;
   /** When it was uploaded or recorded (ISO), if the API says. */
   createdAt: string | null;
+  /** Seconds, when the API knows; otherwise read from the video (see useVideoPreview). */
+  duration: number | null;
 };
 
 // YouTube entries only carry an iframe embed URL, which the native player can't play.
 const YOUTUBE_SOURCE = 'YOUTUBE';
 
-function toVod(v: VideoDto): Vod | null {
+export function toVod(v: VideoDto): Vod | null {
   if (v.id === undefined || v.source === YOUTUBE_SOURCE) return null;
   const src = v.processedPath ?? v.videoPath;
   if (!src) return null;
@@ -60,6 +63,7 @@ function toVod(v: VideoDto): Vod | null {
     likeCount: v.likeCount ?? 0,
     liked: v.liked ?? false,
     createdAt: v.createdAt ?? null,
+    duration: v.durationSeconds && v.durationSeconds > 0 ? v.durationSeconds : null,
     // Everything was free before types existed, and an older API doesn't send one.
     visibility: v.visibility ?? 'free',
     rentPriceCents: v.rentPriceCents ?? null,

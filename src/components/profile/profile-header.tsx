@@ -17,6 +17,8 @@ const TABS_WIDTH = 680;
 // And below this, back is only its arrow.
 const BACK_WIDTH = 460;
 
+export type ProfileTab = 'videos' | 'channel';
+
 /** How much of the header back takes; the account menu opens just after it. */
 export function backWidth(width: number) {
   return width < BACK_WIDTH ? 46 : 100;
@@ -30,6 +32,9 @@ type ProfileHeaderProps = {
   userId: string;
   name: string | null;
   photo: string | null;
+  /** The tab that's open; without onTab only Videos is shown, and the others don't open. */
+  tab?: ProfileTab;
+  onTab?: (tab: ProfileTab) => void;
   /** Your own profile: your account menu behind your name, and Go live. */
   own?: {
     uploadingPhoto: boolean;
@@ -40,7 +45,7 @@ type ProfileHeaderProps = {
 
 /** The bar across a profile: back to Watch, whose it is, the tabs and the store. */
 export function ProfileHeader(props: ProfileHeaderProps) {
-  const { width, top, left, right, userId, name, photo, own } = props;
+  const { width, top, left, right, userId, name, photo, tab, onTab, own } = props;
   const tabsInline = width >= TABS_WIDTH;
 
   return (
@@ -87,7 +92,7 @@ export function ProfileHeader(props: ProfileHeaderProps) {
           )}
         </View>
 
-        {tabsInline && <Tabs />}
+        {tabsInline && <Tabs tab={tab} onTab={onTab} />}
 
         <View style={[styles.side, styles.right]}>
           <Pressable
@@ -112,28 +117,39 @@ export function ProfileHeader(props: ProfileHeaderProps) {
       </View>
       {!tabsInline && (
         <View style={styles.tabsRow}>
-          <Tabs />
+          <Tabs tab={tab} onTab={onTab} />
         </View>
       )}
     </View>
   );
 }
 
-/** Channel and Live have nothing behind them yet: shown, but they don't open (as on the TV). */
-function Tabs() {
+const TabList: { key: ProfileTab | 'live'; label: string }[] = [
+  { key: 'videos', label: 'Videos' },
+  { key: 'channel', label: 'Channel' },
+  { key: 'live', label: 'Live' },
+];
+
+/** Live has nothing behind it yet: shown, but it doesn't open (as on the TV). */
+function Tabs({ tab = 'videos', onTab }: { tab?: ProfileTab; onTab?: (tab: ProfileTab) => void }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
-      {['Videos', 'Channel', 'Live'].map((tab, i) => (
-        <View
-          key={tab}
-          accessible
-          accessibilityRole="tab"
-          accessibilityLabel={tab}
-          accessibilityState={{ selected: i === 0, disabled: i > 0 }}
-          style={[styles.tab, i === 0 && styles.tabOn]}>
-          <Text style={[styles.tabText, i === 0 && styles.tabTextOn]}>{tab}</Text>
-        </View>
-      ))}
+      {TabList.map(({ key, label }) => {
+        const on = key === tab;
+        const open = key !== 'live' && (!!onTab || key === 'videos');
+        return (
+          <Pressable
+            key={key}
+            accessibilityRole="tab"
+            accessibilityLabel={label}
+            accessibilityState={{ selected: on, disabled: !open }}
+            disabled={!open || on}
+            onPress={() => key !== 'live' && onTab?.(key)}
+            style={[styles.tab, on && styles.tabOn]}>
+            <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

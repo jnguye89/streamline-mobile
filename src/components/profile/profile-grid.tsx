@@ -18,6 +18,8 @@ import type { Vod } from '@/data/videos';
 import type { ProfileVideos } from '@/hooks/use-profile-videos';
 
 const GAP = 8;
+/** The one thing to do on a panel: Add all free videos, a switch that's on. */
+export const AccentColor = '#4F46E5';
 const COLUMNS = 3;
 
 /** How far a profile keeps in from the left and right of the screen. */
@@ -38,6 +40,8 @@ type ProfileGridProps = {
   right: number;
   videos: Vod[];
   list: ProfileVideos;
+  /** Over the videos; "Videos" unless said. */
+  title?: string;
   /** Instead of the videos, when there are none. */
   empty: string;
   /** Buttons at the end of the title row. */
@@ -50,7 +54,7 @@ type ProfileGridProps = {
 
 /** A profile's videos, three across, and beside them (under them in an upright window) a panel. */
 export function ProfileGrid(props: ProfileGridProps) {
-  const { left, right, videos, list, empty, actions, renderCard, panel, panelHeight } = props;
+  const { left, right, videos, list, title = 'Videos', empty, actions, renderCard, panel, panelHeight } = props;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const stacked = height > width;
@@ -68,7 +72,9 @@ export function ProfileGrid(props: ProfileGridProps) {
       ]}>
       <View style={styles.grid}>
         <View style={styles.toolbar}>
-          <Text style={styles.title}>Videos</Text>
+          <Text numberOfLines={1} style={styles.title}>
+            {title}
+          </Text>
           <Text style={styles.count}>{videos.length}</Text>
           <View style={styles.grow} />
           {actions}
@@ -126,9 +132,11 @@ type ProfileButtonProps = {
   icon?: SkriinIconName;
   on?: boolean;
   busy?: boolean;
+  /** The one thing to do here, in the accent colour. */
+  accent?: boolean;
 };
 
-export function ProfileButton({ label, onPress, icon, on, busy }: ProfileButtonProps) {
+export function ProfileButton({ label, onPress, icon, on, busy, accent }: ProfileButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -136,7 +144,12 @@ export function ProfileButton({ label, onPress, icon, on, busy }: ProfileButtonP
       disabled={busy}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, on && styles.buttonOn, pressed && styles.pressed]}>
+      style={({ pressed }) => [
+        styles.button,
+        on && styles.buttonOn,
+        accent && styles.buttonAccent,
+        pressed && styles.pressed,
+      ]}>
       {busy ? (
         <ActivityIndicator size="small" color="#ffffff" />
       ) : icon ? (
@@ -171,6 +184,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
+    flexShrink: 1,
     color: ProfileColors.text,
     fontSize: 19,
     fontWeight: '700',
@@ -195,6 +209,10 @@ const styles = StyleSheet.create({
   buttonOn: {
     backgroundColor: '#ffffff',
     borderColor: '#ffffff',
+  },
+  buttonAccent: {
+    backgroundColor: AccentColor,
+    borderColor: AccentColor,
   },
   buttonText: {
     color: ProfileColors.text,

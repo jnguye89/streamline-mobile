@@ -104,16 +104,34 @@ export function useVideoPreview(video: Vod): VideoPreview | null {
   return useSyncExternalStore(subscribe, () => previews.get(video.id) ?? null);
 }
 
+/** How long a video is: the API's length, else the one read from the video; null until known. */
+export function videoLength(video: Vod): number | null {
+  return video.duration ?? previews.get(video.id)?.duration ?? null;
+}
+
 /** How long some videos are together, or null until every length is known. */
 export function useTotalDuration(videos: Vod[]): number | null {
-  useEffect(() => videos.forEach(request), [videos]);
+  useEffect(() => videos.forEach((v) => v.duration === null && request(v)), [videos]);
   return useSyncExternalStore(subscribe, () => {
     let total = 0;
-    for (const { id } of videos) {
-      const duration = previews.get(id)?.duration;
+    for (const video of videos) {
+      const duration = videoLength(video);
       if (duration == null) return null;
       total += duration;
     }
     return total;
   });
+}
+
+/**
+ * Lengths read from these videos that the API doesn't have yet, by id — sent along when saving a
+ * channel, so the API can tell how long it is.
+ */
+export function readLengths(videos: Vod[]): Record<string, number> {
+  const lengths: Record<string, number> = {};
+  for (const video of videos) {
+    const read = previews.get(video.id)?.duration;
+    if (video.duration === null && read) lengths[video.id] = read;
+  }
+  return lengths;
 }

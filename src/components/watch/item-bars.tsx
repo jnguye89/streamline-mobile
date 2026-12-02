@@ -8,7 +8,7 @@ import { BarButton, BarFont, BarIconSize } from '@/components/watch/side-bars';
 import { WatchUrl } from '@/constants/legal';
 import type { LiveStream } from '@/data/live-streams';
 import { addLike, type Vod } from '@/data/videos';
-import type { FeedItem } from '@/hooks/use-watch-feed';
+import { type FeedItem, feedItemVideo } from '@/hooks/use-watch-feed';
 import { formatCount } from '@/lib/format-count';
 
 /** Likes a video once; already liked, it does nothing — it never unlikes or counts twice. */
@@ -37,23 +37,26 @@ export function ItemShare(props: ItemShareProps) {
 
 /** What the share sheet needs for the item on screen: its link, its owner and what it is. */
 export function shareProps({ item, onReported, onBlocked }: ItemShareProps): ShareButtonProps {
-  return item.type === 'live'
-    ? {
-        target: { channelName: item.stream.channelName },
-        url: WatchUrl,
-        ownerId: item.stream.userId,
-        noun: 'live stream',
-        onReported,
-        onBlocked,
-      }
-    : {
-        target: { videoId: item.video.id },
-        url: `${WatchUrl}/${item.video.id}`,
-        ownerId: item.video.user,
-        noun: 'video',
-        onReported,
-        onBlocked,
-      };
+  if (item.type === 'live') {
+    return {
+      target: { channelName: item.stream.channelName },
+      url: WatchUrl,
+      ownerId: item.stream.userId,
+      noun: 'live stream',
+      onReported,
+      onBlocked,
+    };
+  }
+  const video = feedItemVideo(item)!;
+  // On a channel, it's the video playing now that's shared or reported.
+  return {
+    target: { videoId: video.id },
+    url: `${WatchUrl}/${video.id}`,
+    ownerId: video.user,
+    noun: 'video',
+    onReported,
+    onBlocked,
+  };
 }
 
 /**

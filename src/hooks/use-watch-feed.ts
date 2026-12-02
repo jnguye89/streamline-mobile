@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
+import { type Channel, getChannels } from '@/data/channels';
 import { getLiveStreams, type LiveStream } from '@/data/live-streams';
 import { getVideo, getVideos, type Vod } from '@/data/videos';
 
@@ -10,14 +11,35 @@ const PREFETCH_THRESHOLD = 5;
 const LIVE_POLL_MS = 15_000;
 // How many items "Up next" lists.
 const UP_NEXT_COUNT = 10;
+// Channels go in among the videos: one after the 2nd video of each run of this many.
+const CHANNEL_EVERY = 6;
+const CHANNEL_AFTER = 2;
 
-export type FeedItem = { type: 'vod'; video: Vod } | { type: 'live'; stream: LiveStream };
+export type FeedItem =
+  | { type: 'vod'; video: Vod }
+  | { type: 'live'; stream: LiveStream }
+  /** A channel, playing the video at `position`. */
+  | { type: 'channel'; channel: Channel; position: number };
 
 type FeedStatus = 'loading' | 'ready' | 'empty' | 'error';
 
 /** Stable identity across polls and pages; VOD and live ids come from different tables. */
 export function feedItemKey(item: FeedItem): string {
-  return item.type === 'vod' ? `vod:${item.video.id}` : `live:${item.stream.id}`;
+  switch (item.type) {
+    case 'vod':
+      return `vod:${item.video.id}`;
+    case 'live':
+      return `live:${item.stream.id}`;
+    case 'channel':
+      return `channel:${item.channel.id}`;
+  }
+}
+
+/** The video on screen for this item: the video, or the one the channel is on; null for live. */
+export function feedItemVideo(item: FeedItem): Vod | null {
+  if (item.type === 'vod') return item.video;
+  if (item.type === 'channel') return item.channel.videos[item.position] ?? item.channel.videos[0];
+  return null;
 }
 
 type State = {
@@ -28,6 +50,10 @@ type State = {
   // back, so a stream that's already live can be the first thing on screen.
   pendingVods: Vod[] | null;
   pendingLives: LiveStream[] | null;
+  // Channels still to place among the videos; null until the first check comes back.
+  channels: Channel[] | null;
+  // How many videos have gone in, to space the channels out.
+  vodCount: number;
   started: boolean;
   // A shared link's video being fetched; the first screen waits for it, so it's what opens.
   linkLoading: boolean;
@@ -39,6 +65,8 @@ type Action =
   | { type: 'vodsFailed' }
   | { type: 'vodsRetry' }
   | { type: 'livesPolled'; lives: LiveStream[] }
+  | { type: 'channelsLoaded'; channels: Channel[] }
+  | { type: 'channelSeek'; key: string; position: number }
   | { type: 'linkRequested' }
   | { type: 'linkLoaded'; video: Vod | null }
   | { type: 'next' }
@@ -53,6 +81,8 @@ const initialState: State = {
   vodState: 'loading',
   pendingVods: null,
   pendingLives: null,
+  channels: null,
+  vodCount: 0,
   started: false,
   linkLoading: false,
   pendingLink: null,
@@ -60,19 +90,39 @@ const initialState: State = {
 
 const vodItem = (video: Vod): FeedItem => ({ type: 'vod', video });
 const liveItem = (stream: LiveStream): FeedItem => ({ type: 'live', stream });
+const channelItem = (channel: Channel): FeedItem => ({ type: 'channel', channel, position: 0 });
+
+/** Videos as feed items, with the waiting channels spaced out among them. */
+function withChannels(state: State, vods: Vod[]): { items: FeedItem[]; channels: Channel[]; vodCount: number } {
+  const channels = (state.channels ?? []).slice();
+  let vodCount = state.vodCount;
+  const items: FeedItem[] = [];
+  for (const vod of vods) {
+    items.push(vodItem(vod));
+    vodCount++;
+    if (vodCount % CHANNEL_EVERY === CHANNEL_AFTER && channels.length) {
+      items.push(channelItem(channels.shift()!));
+    }
+  }
+  return { items, channels, vodCount };
+}
 
 function maybeStart(state: State): State {
   if (state.started || state.linkLoading) return state;
-  if (state.vodState === 'loading' || state.pendingLives === null) return state;
+  if (state.vodState === 'loading' || state.pendingLives === null || state.channels === null) {
+    return state;
+  }
   const link = state.pendingLink;
+  const vods = withChannels(
+    state,
+    (state.pendingVods ?? []).filter((v) => v.id !== link?.id)
+  );
   return {
     ...state,
     started: true,
-    items: [
-      ...(link ? [vodItem(link)] : []),
-      ...state.pendingLives.map(liveItem),
-      ...(state.pendingVods ?? []).filter((v) => v.id !== link?.id).map(vodItem),
-    ],
+    items: [...(link ? [vodItem(link)] : []), ...state.pendingLives.map(liveItem), ...vods.items],
+    channels: vods.channels,
+    vodCount: vods.vodCount,
     index: 0,
     pendingVods: null,
     pendingLives: null,
@@ -93,7 +143,14 @@ function openLinked(state: State, video: Vod): State {
 
 /** The user whose video or stream this is. */
 export function feedItemOwner(item: FeedItem): string | null {
-  return item.type === 'vod' ? item.video.user : item.stream.userId;
+  switch (item.type) {
+    case 'vod':
+      return item.video.user;
+    case 'live':
+      return item.stream.userId;
+    case 'channel':
+      return item.channel.user;
+  }
 }
 
 /**
@@ -140,7 +197,14 @@ function reducer(state: State, action: Action): State {
           pendingVods: [...(state.pendingVods ?? []), ...action.vods],
         });
       }
-      return { ...state, vodState: 'loaded', items: [...state.items, ...action.vods.map(vodItem)] };
+      const vods = withChannels(state, action.vods);
+      return {
+        ...state,
+        vodState: 'loaded',
+        items: [...state.items, ...vods.items],
+        channels: vods.channels,
+        vodCount: vods.vodCount,
+      };
     }
     case 'vodsFailed':
       return maybeStart({ ...state, vodState: state.vodState === 'loaded' ? 'loaded' : 'error' });
@@ -149,6 +213,16 @@ function reducer(state: State, action: Action): State {
     case 'livesPolled':
       if (!state.started) return maybeStart({ ...state, pendingLives: action.lives });
       return mergeLives(state, action.lives);
+    case 'channelsLoaded':
+      return maybeStart({ ...state, channels: action.channels });
+    case 'channelSeek': {
+      const at = state.items.findIndex((item) => feedItemKey(item) === action.key);
+      const item = state.items[at];
+      if (item?.type !== 'channel' || item.position === action.position) return state;
+      const items = state.items.slice();
+      items[at] = { ...item, position: action.position };
+      return { ...state, items };
+    }
     case 'linkRequested':
       return { ...state, linkLoading: true };
     case 'linkLoaded': {
@@ -169,9 +243,17 @@ function reducer(state: State, action: Action): State {
       return hideItems(state, action.matches);
     case 'updateCurrentVod': {
       const current = state.items[state.index];
-      if (current?.type !== 'vod') return state;
       const items = state.items.slice();
-      items[state.index] = vodItem({ ...current.video, ...action.patch });
+      if (current?.type === 'vod') {
+        items[state.index] = vodItem({ ...current.video, ...action.patch });
+      } else if (current?.type === 'channel') {
+        const videos = current.channel.videos.slice();
+        const at = Math.min(current.position, videos.length - 1);
+        videos[at] = { ...videos[at], ...action.patch };
+        items[state.index] = { ...current, channel: { ...current.channel, videos } };
+      } else {
+        return state;
+      }
       return { ...state, items };
     }
   }
@@ -227,6 +309,22 @@ export function useWatchFeed() {
       });
   }, []);
 
+  // Channels to put among the videos. A failure only means none this time.
+  useEffect(() => {
+    let cancelled = false;
+    getChannels()
+      .catch((e) => {
+        console.warn('Failed to load channels:', e);
+        return [];
+      })
+      .then((channels) => {
+        if (!cancelled) dispatch({ type: 'channelsLoaded', channels });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     let checkedOnce = false;
@@ -278,6 +376,12 @@ export function useWatchFeed() {
     []
   );
 
+  /** Moves a channel on to another of its videos. */
+  const seekChannel = useCallback(
+    (key: string, position: number) => dispatch({ type: 'channelSeek', key, position }),
+    []
+  );
+
   /** Takes a reported video or stream out of the feed. */
   const hideItem = useCallback(
     (key: string) => dispatch({ type: 'hide', matches: (item) => feedItemKey(item) === key }),
@@ -311,6 +415,7 @@ export function useWatchFeed() {
     goTo,
     retry,
     updateCurrentVod,
+    seekChannel,
     hideItem,
     hideUser,
     openVideo,

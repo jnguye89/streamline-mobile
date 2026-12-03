@@ -17,7 +17,7 @@ const TABS_WIDTH = 680;
 // And below this, back is only its arrow.
 const BACK_WIDTH = 460;
 
-export type ProfileTab = 'videos' | 'channel';
+export type ProfileTab = 'videos' | 'channel' | 'live';
 
 /** How much of the header back takes; the account menu opens just after it. */
 export function backWidth(width: number) {
@@ -92,7 +92,7 @@ export function ProfileHeader(props: ProfileHeaderProps) {
           )}
         </View>
 
-        {tabsInline && <Tabs tab={tab} onTab={onTab} />}
+        {tabsInline && <Tabs tab={tab} onTab={onTab} live={!!own} />}
 
         <View style={[styles.side, styles.right]}>
           <Pressable
@@ -117,26 +117,34 @@ export function ProfileHeader(props: ProfileHeaderProps) {
       </View>
       {!tabsInline && (
         <View style={styles.tabsRow}>
-          <Tabs tab={tab} onTab={onTab} />
+          <Tabs tab={tab} onTab={onTab} live={!!own} />
         </View>
       )}
     </View>
   );
 }
 
-const TabList: { key: ProfileTab | 'live'; label: string }[] = [
+const TabList: { key: ProfileTab; label: string }[] = [
   { key: 'videos', label: 'Videos' },
   { key: 'channel', label: 'Channel' },
   { key: 'live', label: 'Live' },
 ];
 
-/** Live has nothing behind it yet: shown, but it doesn't open (as on the TV). */
-function Tabs({ tab = 'videos', onTab }: { tab?: ProfileTab; onTab?: (tab: ProfileTab) => void }) {
+/** Live opens only on your own profile; on someone else's it's shown, but doesn't open yet. */
+function Tabs({
+  tab = 'videos',
+  onTab,
+  live,
+}: {
+  tab?: ProfileTab;
+  onTab?: (tab: ProfileTab) => void;
+  live: boolean;
+}) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
       {TabList.map(({ key, label }) => {
         const on = key === tab;
-        const open = key !== 'live' && (!!onTab || key === 'videos');
+        const open = (key !== 'live' || live) && (!!onTab || key === 'videos');
         return (
           <Pressable
             key={key}
@@ -144,7 +152,7 @@ function Tabs({ tab = 'videos', onTab }: { tab?: ProfileTab; onTab?: (tab: Profi
             accessibilityLabel={label}
             accessibilityState={{ selected: on, disabled: !open }}
             disabled={!open || on}
-            onPress={() => key !== 'live' && onTab?.(key)}
+            onPress={() => onTab?.(key)}
             style={[styles.tab, on && styles.tabOn]}>
             <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
           </Pressable>

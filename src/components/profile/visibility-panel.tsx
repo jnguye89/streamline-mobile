@@ -301,9 +301,11 @@ function ChannelRow({ title, sub, bulk }: { title: string; sub: string; bulk: bo
 }
 
 /** The panel beside (or under) a profile's videos. */
-export function PanelScroll({ children }: { children: ReactNode }) {
+/** A panel's contents, scrolling when they don't fit. `scrollEnabled` false holds it still (say, while dragging). */
+export function PanelScroll({ children, scrollEnabled = true }: { children: ReactNode; scrollEnabled?: boolean }) {
   return (
     <ScrollView
+      scrollEnabled={scrollEnabled}
       style={styles.panel}
       contentContainerStyle={styles.content}
       alwaysBounceVertical={false}

@@ -114,6 +114,31 @@ export async function searchUsers(query: string, signal?: AbortSignal): Promise<
   return users.filter((u) => u.username);
 }
 
+export type OnlinePerson = UserSearchResult & { agoraUserId: number; picture: string | null };
+
+/**
+ * Who's behind these Agora ids (the call lobby's online list), as public profiles. The API
+ * leaves out you, deleted accounts and anyone you've blocked.
+ */
+export async function getUsersByAgoraIds(ids: number[]): Promise<OnlinePerson[]> {
+  if (!ids.length) return [];
+  const res = await apiFetch(`/user/agora?ids=${ids.join(',')}`);
+  if (!res.ok) throw new Error(`GET /user/agora failed (${res.status}): ${await res.text()}`);
+  const users: Partial<OnlinePerson>[] = await res.json();
+  return users.flatMap((u) =>
+    u.auth0UserId && u.username && u.agoraUserId
+      ? [
+          {
+            auth0UserId: u.auth0UserId,
+            username: u.username,
+            agoraUserId: u.agoraUserId,
+            picture: u.picture ?? null,
+          },
+        ]
+      : []
+  );
+}
+
 /**
  * The Agora user id calls use for someone (`agoraUserId` on their public profile), or null if
  * they can't be found or don't have one yet.

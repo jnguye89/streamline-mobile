@@ -9,6 +9,7 @@ import { AccountMenu } from '@/components/profile/account-menu';
 import { MyVideos } from '@/components/profile/my-videos';
 import { ProfileColors } from '@/components/profile/profile-colors';
 import { MyChannelTab } from '@/components/profile/my-channel';
+import { MyLiveTab } from '@/components/profile/my-live';
 import {
   backWidth,
   ProfileHeader,
@@ -71,8 +72,10 @@ export default function MyProfileScreen() {
       />
       {tab === 'videos' ? (
         <MyVideos userId={user.sub} left={left} right={right} onPlay={setPlaying} />
-      ) : (
+      ) : tab === 'channel' ? (
         <MyChannelTab userId={user.sub} left={left} right={right} />
+      ) : (
+        <MyLiveTab left={left} right={right} />
       )}
       {menuOpen && (
         <AccountMenu

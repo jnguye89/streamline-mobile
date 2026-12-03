@@ -12,6 +12,7 @@ const TileHeight = 58;
 
 const StatusText: Record<GuestStatus, string> = {
   dialing: 'Calling…',
+  invited: 'Invited',
   ringing: 'Ringing…',
   connecting: 'Joining…',
   joined: '',
@@ -50,6 +51,7 @@ export function GuestTiles({ guests, onCancel }: Props) {
             accessibilityRole="button"
             accessibilityLabel={
               guest.status === 'ringing' ||
+              guest.status === 'invited' ||
               guest.status === 'dialing' ||
               guest.status === 'connecting'
                 ? `Stop calling ${guest.username}`

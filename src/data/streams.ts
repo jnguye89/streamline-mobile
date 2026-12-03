@@ -4,6 +4,7 @@
  */
 
 import { apiFetch } from '@/data/api-client';
+import type { StreamAudience } from '@/data/live-settings';
 
 export type RestreamPlatform = 'twitch' | 'youtube' | 'kick';
 
@@ -44,17 +45,19 @@ export async function prepareStream(channelName: string): Promise<BroadcastToken
 
 /**
  * Marks the stream live (starting recording and any restreams). `guestUids` are podcast guests
- * already on the call, shown beside the host in the restreams.
+ * already on the call, shown beside the host in the restreams. `audience` is who can watch this
+ * live; left out, the API uses the choice saved on your profile's Live tab.
  */
 export async function publishStream(
   channelName: string,
   multistream: RestreamPlatform[],
-  guestUids: number[] = []
+  guestUids: number[] = [],
+  audience?: StreamAudience
 ) {
   return call<{ multistream?: { platform: RestreamPlatform; status: RestreamStatus; error?: string }[] }>(
     '/stream/publish',
     'PUT',
-    { channelName, multistream, guestUids }
+    { channelName, multistream, guestUids, audience }
   );
 }
 

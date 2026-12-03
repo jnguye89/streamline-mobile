@@ -1,7 +1,17 @@
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { useMemo } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { ProfileColors } from '@/components/profile/profile-colors';
 import {
@@ -11,14 +21,21 @@ import {
   ProfileVideosWaiting,
 } from '@/components/profile/profile-grid';
 import { VideoCard } from '@/components/profile/video-card';
+import { NewChannelModal } from '@/components/profile/channel-number-modal';
+import { ChannelOptionsModal } from '@/components/profile/channel-options-modal';
 import { PanelScroll } from '@/components/profile/visibility-panel';
 import { SkriinIcon } from '@/components/skriin-icon';
 import { channelBlocker, type MyChannel, type MyChannelChange } from '@/data/channels';
 import { chipLabel } from '@/data/video-visibility';
 import type { Vod } from '@/data/videos';
-import { useMyChannel } from '@/hooks/use-my-channel';
+import { useMyChannels } from '@/hooks/use-my-channels';
 import { useProfileVideos } from '@/hooks/use-profile-videos';
-import { readLengths, useTotalDuration, useVideoPreview, videoLength } from '@/hooks/use-video-preview';
+import {
+  readLengths,
+  useTotalDuration,
+  useVideoPreview,
+  videoLength,
+} from '@/hooks/use-video-preview';
 import { formatClock, formatLength } from '@/lib/format-duration';
 
 type MyChannelTabProps = {
@@ -30,12 +47,16 @@ type MyChannelTabProps = {
 const isFree = (video: Vod) => video.visibility === 'free' || video.visibility === 'free_ads';
 
 /**
- * Your channel: the videos not on it, to add with a tap, and beside them (under them in an
- * upright window) what's on it, in order, with its switches.
+ * Your channels: the one you're on, its videos not on it to add with a tap, and beside them
+ * (under them in an upright window) what's on it, in order, with its switches. You can have
+ * several, each called by your name and a number ("Hashem 15").
  */
 export function MyChannelTab({ userId, left, right }: MyChannelTabProps) {
   const list = useProfileVideos(userId);
-  const { channel, failed, retry, saving, save } = useMyChannel();
+  const mine = useMyChannels();
+  const { channel, failed, retry, saving, save } = mine;
+  const [creating, setCreating] = useState(false);
+  const [options, setOptions] = useState(false);
   const { videos } = list;
 
   const byId = useMemo(() => new Map((videos ?? []).map((v) => [v.id, v])), [videos]);
@@ -52,7 +73,7 @@ export function MyChannelTab({ userId, left, right }: MyChannelTabProps) {
   const freeLength = useTotalDuration(freeToAdd);
 
   if (!videos) return <ProfileVideosWaiting list={list} own />;
-  if (!channel) {
+  if (!mine.channels) {
     return failed ? (
       <View style={styles.centered}>
         <Text style={styles.message}>Couldn’t load your channel.</Text>
@@ -62,6 +83,57 @@ export function MyChannelTab({ userId, left, right }: MyChannelTabProps) {
       <View style={styles.centered}>
         <ActivityIndicator color="#ffffff" size="large" />
       </View>
+    );
+  }
+
+  const newChannel = (
+    <NewChannelModal
+      visible={creating}
+      name={mine.name}
+      onClose={() => setCreating(false)}
+      onCreate={mine.create}
+    />
+  );
+  const openNew = () => {
+    if (mine.channels && mine.channels.length >= mine.max) {
+      Alert.alert(
+        'That’s the most channels',
+        `You can have up to ${mine.max}. Delete one to make another.`
+      );
+      return;
+    }
+    setCreating(true);
+  };
+
+  // None yet: your videos, and a way to make your first.
+  if (!channel) {
+    return (
+      <>
+        <ProfileGrid
+          left={left}
+          right={right}
+          videos={videos}
+          list={list}
+          empty="You haven’t uploaded any videos yet."
+          renderCard={(video, width) => <VideoCard video={video} width={width} onPress={openNew} />}
+          panelHeight={220}
+          panel={
+            <PanelScroll>
+              <View style={styles.titleRow}>
+                <SkriinIcon name="loop" size={19} />
+                <Text style={styles.title}>Channels</Text>
+              </View>
+              <Text style={styles.empty}>
+                A channel plays your videos one after another on the watch page. Make as many as you
+                like.
+              </Text>
+              <View style={styles.grow} />
+              <ProfileButton label="New channel" accent onPress={openNew} />
+            </PanelScroll>
+          }
+        />
+        {newChannel}
+      </>
     );
   }
 
@@ -95,7 +167,10 @@ export function MyChannelTab({ userId, left, right }: MyChannelTabProps) {
           { text: 'Cancel', style: 'cancel' },
           {
             text: 'Subscribers only',
-            onPress: () => saveList([...channel.videoIds, video.id], { subscribersOnly: true }),
+            onPress: () =>
+              saveList([...channel.videoIds, video.id], {
+                subscribersOnly: true,
+              }),
           },
         ]
       );
@@ -105,59 +180,96 @@ export function MyChannelTab({ userId, left, right }: MyChannelTabProps) {
   };
 
   return (
-    <ProfileGrid
-      left={left}
-      right={right}
-      title="Not on the channel"
-      videos={notOn}
-      list={list}
-      empty={videos.length ? 'All your videos are on your channel.' : 'You haven’t uploaded any videos yet.'}
-      actions={
-        freeToAdd.length > 0 && (
-          <ProfileButton
-            label={freeLength ? `Add all free videos · ${formatLength(freeLength)}` : 'Add all free videos'}
-            accent
-            busy={saving}
-            onPress={() => saveList([...channel.videoIds, ...freeToAdd.map((v) => v.id)])}
+    <>
+      <ProfileGrid
+        left={left}
+        right={right}
+        title={`Not on ${channel.title}`}
+        videos={notOn}
+        list={list}
+        empty={
+          videos.length
+            ? `All your videos are on ${channel.title}.`
+            : 'You haven’t uploaded any videos yet.'
+        }
+        actions={
+          freeToAdd.length > 0 && (
+            <ProfileButton
+              label={freeLength ? `+  All free · ${formatLength(freeLength)}` : '+  All free'}
+              accent
+              busy={saving}
+              onPress={() => saveList([...channel.videoIds, ...freeToAdd.map((v) => v.id)])}
+            />
+          )
+        }
+        renderCard={(video, width) => (
+          <VideoCard
+            video={video}
+            width={width}
+            adding={
+              ['private', 'rent_buy'].includes(channelBlocker(video, channel.subscribersOnly) ?? '')
+                ? 'blocked'
+                : 'add'
+            }
+            onPress={() => (saving ? undefined : add(video))}
           />
-        )
-      }
-      renderCard={(video, width) => (
-        <VideoCard
-          video={video}
-          width={width}
-          adding={
-            ['private', 'rent_buy'].includes(channelBlocker(video, channel.subscribersOnly) ?? '')
-              ? 'blocked'
-              : 'add'
-          }
-          onPress={() => (saving ? undefined : add(video))}
-        />
-      )}
-      panelHeight={420}
-      panel={
-        <ChannelPanel
-          channel={channel}
-          videos={onChannel}
-          saving={saving}
-          onSave={save}
-          onList={saveList}
-        />
-      }
-    />
+        )}
+        panelHeight={420}
+        panel={
+          <ChannelPanel
+            channel={channel}
+            channels={mine.channels}
+            videos={onChannel}
+            saving={saving}
+            onSave={save}
+            onList={saveList}
+            onSelect={mine.select}
+            onNew={openNew}
+            onOptions={() => setOptions(true)}
+          />
+        }
+      />
+      {newChannel}
+      <ChannelOptionsModal
+        channel={options ? channel : null}
+        name={mine.name}
+        onClose={() => setOptions(false)}
+        onNumber={mine.renumber}
+        onDelete={() => void mine.remove(channel.id)}
+      />
+    </>
   );
 }
 
 type ChannelPanelProps = {
   channel: MyChannel;
+  /** All of yours, in number order: the one you're on is among them. */
+  channels: MyChannel[];
   /** On it, in order. */
   videos: Vod[];
   saving: boolean;
   onSave: (change: MyChannelChange) => void;
   onList: (ids: number[], extra?: Omit<MyChannelChange, 'videoIds'>) => void;
+  onSelect: (id: number) => void;
+  onNew: () => void;
+  /** The ▾ on the channel's name: its number, and deleting it. */
+  onOptions: () => void;
 };
 
-function ChannelPanel({ channel, videos, saving, onSave, onList }: ChannelPanelProps) {
+/** Rows are this far apart: 40 tall, 4 between. Dragging moves a row one place per step. */
+const ROW_STEP = 44;
+
+function ChannelPanel({
+  channel,
+  channels,
+  videos,
+  saving,
+  onSave,
+  onList,
+  onSelect,
+  onNew,
+  onOptions,
+}: ChannelPanelProps) {
   const { width, height } = useWindowDimensions();
   const stacked = height > width;
   // Every length once they've all been read; until then, what the API already knows.
@@ -170,10 +282,34 @@ function ChannelPanel({ channel, videos, saving, onSave, onList }: ChannelPanelP
   const scale = min * 1.25;
   const ids = videos.map((v) => v.id);
 
-  const move = (index: number, by: -1 | 1) => {
+  // A row being dragged by its handle: where it started and how far the finger has gone.
+  const [drag, setDrag] = useState<{
+    id: number;
+    from: number;
+    dy: number;
+  } | null>(null);
+  const dragTo = drag
+    ? Math.min(Math.max(drag.from + Math.round(drag.dy / ROW_STEP), 0), ids.length - 1)
+    : null;
+  // While dragging, the others make room where it would land.
+  const shown = useMemo(() => {
+    if (!drag || dragTo === null) return videos;
+    const rest = videos.filter((v) => v.id !== drag.id);
+    rest.splice(dragTo, 0, videos[drag.from]);
+    return rest;
+  }, [videos, drag, dragTo]);
+
+  const moveTo = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= ids.length) return;
     const next = ids.slice();
-    [next[index], next[index + by]] = [next[index + by], next[index]];
+    const [id] = next.splice(from, 1);
+    next.splice(to, 0, id);
     onList(next);
+  };
+
+  const dropDrag = () => {
+    if (drag && dragTo !== null) moveTo(drag.from, dragTo);
+    setDrag(null);
   };
 
   const toggleLoop = () => {
@@ -217,18 +353,65 @@ function ChannelPanel({ channel, videos, saving, onSave, onList }: ChannelPanelP
   };
 
   return (
-    <PanelScroll>
+    <PanelScroll scrollEnabled={!drag}>
       <View style={styles.titleRow}>
         <SkriinIcon name="loop" size={19} />
-        <Text style={styles.title}>Your channel</Text>
-        <View style={[styles.state, channel.enabled && styles.stateOn]}>
-          <Text style={[styles.stateText, channel.enabled && styles.stateTextOn]}>
-            {channel.enabled ? 'On' : 'Off'}
-          </Text>
-        </View>
-        <View style={styles.grow} />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.switcher}
+          contentContainerStyle={styles.switcherContent}>
+          {channels.map((c) =>
+            c.id === channel.id ? (
+              <Pressable
+                key={c.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${c.title}, ${c.enabled ? 'on' : 'off'}. Channel options`}
+                disabled={saving}
+                onPress={onOptions}
+                style={({ pressed }) => [styles.current, pressed && styles.pressed]}>
+                <Text numberOfLines={1} style={styles.currentText}>
+                  {c.title}
+                </Text>
+                <SymbolView
+                  name={{
+                    ios: 'chevron.down',
+                    android: 'keyboard_arrow_down',
+                    web: 'keyboard_arrow_down',
+                  }}
+                  tintColor="#000000"
+                  size={10}
+                />
+                {c.enabled && <View style={styles.onDot} />}
+              </Pressable>
+            ) : (
+              <Pressable
+                key={c.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Switch to ${c.title}, ${c.enabled ? 'on' : 'off'}`}
+                disabled={saving}
+                onPress={() => onSelect(c.id)}
+                style={({ pressed }) => [styles.other, pressed && styles.pressed]}>
+                <Text style={styles.otherText}>{c.number ?? '–'}</Text>
+                {c.enabled && <View style={styles.onDot} />}
+              </Pressable>
+            )
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New channel"
+            disabled={saving}
+            onPress={onNew}
+            style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+            <SymbolView
+              name={{ ios: 'plus', android: 'add', web: 'add' }}
+              tintColor="#ffffff"
+              size={13}
+            />
+          </Pressable>
+        </ScrollView>
         <Toggle
-          label="Your channel on the watch page"
+          label={`${channel.title} on the watch page`}
           on={channel.enabled}
           disabled={saving}
           onPress={() => onSave({ enabled: !channel.enabled })}
@@ -252,24 +435,38 @@ function ChannelPanel({ channel, videos, saving, onSave, onList }: ChannelPanelP
 
       {videos.length ? (
         <View style={styles.rows}>
-          {videos.map((video, i) => (
-            <ChannelRow
-              key={video.id}
-              video={video}
-              number={i + 1}
-              disabled={saving}
-              onUp={i > 0 ? () => move(i, -1) : undefined}
-              onDown={i < videos.length - 1 ? () => move(i, 1) : undefined}
-              onRemove={() => onList(ids.filter((id) => id !== video.id))}
-            />
-          ))}
+          {shown.map((video, i) => {
+            const dragging = drag?.id === video.id;
+            const from = ids.indexOf(video.id);
+            return (
+              <ChannelRow
+                key={video.id}
+                video={video}
+                number={i + 1}
+                disabled={saving || (!!drag && !dragging)}
+                // The dragged row follows the finger from wherever its place now is.
+                lift={
+                  dragging && drag && dragTo !== null
+                    ? drag.dy - (dragTo - drag.from) * ROW_STEP
+                    : null
+                }
+                onDragStart={() => setDrag({ id: video.id, from, dy: 0 })}
+                onDrag={(dy) => setDrag((d) => d && { ...d, dy })}
+                onDrop={dropDrag}
+                onUp={from > 0 ? () => moveTo(from, from - 1) : undefined}
+                onDown={from < ids.length - 1 ? () => moveTo(from, from + 1) : undefined}
+                onRemove={() => onList(ids.filter((id) => id !== video.id))}
+              />
+            );
+          })}
         </View>
       ) : (
         <>
-          <Text style={styles.empty}>Nothing on it yet.</Text>
+          <Text style={styles.empty}>Nothing on {channel.title} yet.</Text>
           <View style={styles.grow} />
           <Text style={styles.hint}>
-            Tap a video {stacked ? 'above' : 'on the left'} to add it, or add all your free videos at once.
+            Tap a video {stacked ? 'above' : 'on the left'} to add it, or add all your free videos
+            at once.
           </Text>
         </>
       )}
@@ -301,7 +498,11 @@ function ChannelPanel({ channel, videos, saving, onSave, onList }: ChannelPanelP
       />
       <Setting
         label="Subscribers only"
-        sub={channel.subscribersOnly ? 'Subscriber videos can be on it' : 'Everyone can watch the channel'}
+        sub={
+          channel.subscribersOnly
+            ? 'Subscriber videos can be on it'
+            : 'Everyone can watch the channel'
+        }
         on={channel.subscribersOnly}
         disabled={saving}
         onPress={toggleSubscribers}
@@ -311,7 +512,8 @@ function ChannelPanel({ channel, videos, saving, onSave, onList }: ChannelPanelP
 }
 
 function lengthLabel(total: number, min: number, looping: boolean) {
-  if (total >= min) return `${formatLength(total)} of video${looping ? ', loops' : ', long enough to loop'}`;
+  if (total >= min)
+    return `${formatLength(total)} of video${looping ? ', loops' : ', long enough to loop'}`;
   return `${formatLength(total)} of ${formatLength(min)} needed for Loop`;
 }
 
@@ -319,19 +521,78 @@ type ChannelRowProps = {
   video: Vod;
   number: number;
   disabled: boolean;
+  /** Being dragged: how far it sits from its place. */
+  lift: number | null;
+  onDragStart: () => void;
+  onDrag: (dy: number) => void;
+  onDrop: () => void;
+  /** For VoiceOver, which can't drag: one place at a time. */
   onUp?: () => void;
   onDown?: () => void;
   onRemove: () => void;
 };
 
-/** One video on the channel: its place, still and length, with move and take off. */
-function ChannelRow({ video, number, disabled, onUp, onDown, onRemove }: ChannelRowProps) {
+/** One video on the channel: a handle to drag it to another place, its place, still and length, and take off. */
+function ChannelRow({
+  video,
+  number,
+  disabled,
+  lift,
+  onDragStart,
+  onDrag,
+  onDrop,
+  onUp,
+  onDown,
+  onRemove,
+}: ChannelRowProps) {
   const preview = useVideoPreview(video);
   const still = video.thumbnail ?? preview?.thumbnail;
   const seconds = videoLength(video) ?? preview?.duration ?? null;
+  const pan = usePanGesture({
+    enabled: !disabled,
+    minDistance: 2,
+    runOnJS: true,
+    onActivate: () => onDragStart(),
+    onUpdate: ({ translationY }) => onDrag(translationY),
+    onFinalize: () => onDrop(),
+  });
+
+  const actions = [
+    ...(onUp ? [{ name: 'up', label: 'Move up' }] : []),
+    ...(onDown ? [{ name: 'down', label: 'Move down' }] : []),
+  ];
 
   return (
-    <View style={styles.row}>
+    <View
+      style={[
+        styles.row,
+        lift !== null && [styles.rowLifted, { transform: [{ translateY: lift }] }],
+      ]}>
+      <GestureDetector gesture={pan}>
+        <View
+          style={styles.handle}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={`Place ${number}. Swipe up or down to move it`}
+          accessibilityActions={actions.map(({ name, label }) => ({
+            name: name === 'up' ? 'decrement' : 'increment',
+            label,
+          }))}
+          onAccessibilityAction={({ nativeEvent }) => {
+            if (nativeEvent.actionName === 'decrement') onUp?.();
+            if (nativeEvent.actionName === 'increment') onDown?.();
+          }}>
+          <SymbolView
+            name={{
+              ios: 'line.3.horizontal',
+              android: 'drag_indicator',
+              web: 'drag_indicator',
+            }}
+            tintColor={ProfileColors.secondary}
+            size={14}
+          />
+        </View>
+      </GestureDetector>
       <Text style={styles.number}>{number}</Text>
       <View style={styles.thumb}>
         {still ? <Image source={still} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -344,22 +605,20 @@ function ChannelRow({ video, number, disabled, onUp, onDown, onRemove }: Channel
           {chipLabel(video)}
         </Text>
       </View>
-      <RowButton symbol="chevron.up" android="keyboard_arrow_up" label="Move up" disabled={disabled} onPress={onUp} />
       <RowButton
-        symbol="chevron.down"
-        android="keyboard_arrow_down"
-        label="Move down"
+        symbol="xmark"
+        android="close"
+        label="Take off the channel"
         disabled={disabled}
-        onPress={onDown}
+        onPress={onRemove}
       />
-      <RowButton symbol="xmark" android="close" label="Take off the channel" disabled={disabled} onPress={onRemove} />
     </View>
   );
 }
 
 type RowButtonProps = {
-  symbol: 'chevron.up' | 'chevron.down' | 'xmark';
-  android: 'keyboard_arrow_up' | 'keyboard_arrow_down' | 'close';
+  symbol: 'xmark';
+  android: 'close';
   label: string;
   disabled: boolean;
   /** Left out: there's nowhere to go, and it's hidden. */
@@ -424,7 +683,17 @@ function Setting({ label, sub, icon, on, dim, disabled, onPress }: SettingProps)
   );
 }
 
-function Toggle({ label, on, disabled, onPress }: { label: string; on: boolean; disabled: boolean; onPress: () => void }) {
+function Toggle({
+  label,
+  on,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  on: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="switch"
@@ -479,23 +748,65 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
-  state: {
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 10,
+  switcher: {
+    flex: 1,
+  },
+  switcherContent: {
+    alignItems: 'center',
+    gap: 6,
+    // Room for the on dots, which sit over the corners.
+    paddingVertical: 4,
+    paddingRight: 4,
+  },
+  current: {
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ffffff',
+  },
+  currentText: {
+    maxWidth: 120,
+    color: '#000000',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  other: {
+    minWidth: 30,
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 15,
+    alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: ProfileColors.tile,
   },
-  stateOn: {
-    backgroundColor: AccentColor,
+  otherText: {
+    color: ProfileColors.text,
+    fontSize: 13,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
-  stateText: {
-    color: ProfileColors.secondary,
-    fontSize: 11,
-    fontWeight: '600',
+  onDot: {
+    position: 'absolute',
+    top: -3,
+    right: -2,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    borderWidth: 1.5,
+    borderColor: ProfileColors.panel,
+    backgroundColor: '#22c55e',
   },
-  stateTextOn: {
-    color: '#ffffff',
+  add: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.5)',
   },
   length: {
     gap: 8,
@@ -545,10 +856,25 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   row: {
-    minHeight: 40,
+    height: ROW_STEP - 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    borderRadius: 8,
+  },
+  rowLifted: {
+    zIndex: 1,
+    backgroundColor: ProfileColors.tile,
+    shadowColor: '#000000',
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  handle: {
+    width: 22,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   number: {
     width: 16,

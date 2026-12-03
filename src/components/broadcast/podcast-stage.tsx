@@ -9,6 +9,12 @@ const LocalCamera = {
   sourceType: VideoSourceType.VideoSourceCamera,
   renderMode: RenderModeType.RenderModeHidden,
 };
+/** Picture in picture: both cameras, as the one video that goes out. */
+const LocalPip = {
+  uid: 0,
+  sourceType: VideoSourceType.VideoSourceTranscoded,
+  renderMode: RenderModeType.RenderModeHidden,
+};
 
 type Props = {
   /** Whether the engine is up and previewing; camera views mounted before that never draw. */
@@ -17,6 +23,8 @@ type Props = {
   guestUids: number[];
   /** Usernames by Agora uid, for the labels; unknown guests go unlabelled. */
   names: Map<number, string>;
+  /** Picture in picture is on: our own view shows both cameras. */
+  pip?: boolean;
 };
 
 /**
@@ -24,12 +32,14 @@ type Props = {
  * side, tiled the same way the API tiles the restreams (sideBySideLayout): one row for up to
  * three people, two rows (three on top) for four or five, host first.
  */
-export function PodcastStage({ ready, guestUids, names }: Props) {
+export function PodcastStage({ ready, guestUids, names, pip = false }: Props) {
+  const local = pip ? LocalPip : LocalCamera;
   if (!ready) return <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none" />;
 
   // Alone: our camera straight on the screen, as before podcasts; tiles only once someone joins.
   if (guestUids.length === 0) {
-    return <RtcSurfaceView style={StyleSheet.absoluteFill} canvas={LocalCamera} />;
+    // Keyed by source: a surface view sets itself up once, on mount.
+    return <RtcSurfaceView key={pip ? 'pip' : 'camera'} style={StyleSheet.absoluteFill} canvas={local} />;
   }
 
   // uid 0 is our own camera.
@@ -43,12 +53,13 @@ export function PodcastStage({ ready, guestUids, names }: Props) {
           {row.map((uid) => (
             <View key={uid} style={styles.tile}>
               <RtcSurfaceView
+                key={uid === 0 && pip ? 'pip' : 'camera'}
                 style={StyleSheet.absoluteFill}
                 // Cameras fill their tiles so there are no bars between people.
                 // No `connection` prop for guests: that switches the view to
                 // setupRemoteVideoEx, which never draws on a plain joinChannel.
                 canvas={
-                  uid === 0 ? LocalCamera : { uid, renderMode: RenderModeType.RenderModeHidden }
+                  uid === 0 ? local : { uid, renderMode: RenderModeType.RenderModeHidden }
                 }
               />
               {uid !== 0 && names.get(uid) && (

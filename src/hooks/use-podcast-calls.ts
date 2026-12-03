@@ -1,19 +1,33 @@
 import {
   createAgoraRtmClient,
   type MessageEvent,
+  PresenceOptions,
   type RTMClient,
+  RtmChannelType,
   RtmConfig,
   RtmMessageType,
 } from 'agora-react-native-rtm';
 import { useEffect, useRef, useState } from 'react';
 
 import { getCallTokens } from '@/data/calls';
-import { getAgoraUserId, type UserSearchResult } from '@/data/users';
+import {
+  getAgoraUserId,
+  getUsersByAgoraIds,
+  type OnlinePerson,
+  type UserSearchResult,
+} from '@/data/users';
 
 /** How long an unanswered invite rings before it's called off. */
 const RingMs = 30_000;
 /** How long a declined, missed or failed guest stays on screen before clearing. */
 const ClearAfterMs = 4_000;
+/**
+ * The lobby the TV app signs in to, whose members are the people on skriin right now. We only
+ * look at who's there (we don't join it), so the phone doesn't show as someone to call.
+ */
+const Lobby = 'skriin-lobby';
+/** How often the online list is checked while the camera screen is open. */
+const OnlinePollMs = 10_000;
 
 /**
  * Call signaling, as streamline-ui's RtmService sends it: JSON strings published to each
@@ -29,6 +43,8 @@ type Signal =
 export type GuestStatus =
   /** Looking up who to ring. */
   | 'dialing'
+  /** Not on right now: rung as soon as they are, while this screen is open. */
+  | 'invited'
   | 'ringing'
   /** Said yes; joining the channel. */
   | 'connecting'
@@ -61,6 +77,8 @@ type Options = {
 export function usePodcastCalls({ session, channelName, remoteUids }: Options) {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [ready, setReady] = useState(false);
+  /** People on skriin right now (the TV app's lobby), soonest seen first; null until checked. */
+  const [online, setOnline] = useState<OnlinePerson[] | null>(null);
   const client = useRef<RTMClient | null>(null);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
@@ -100,6 +118,52 @@ export function usePodcastCalls({ session, channelName, remoteUids }: Options) {
 
   const appId = session?.appId;
   const myUid = session?.agoraUid;
+
+  const onlineRef = useRef(online);
+  useEffect(() => {
+    onlineRef.current = online;
+  }, [online]);
+
+  /** Who's in the lobby now, as people (in the order they're listed). */
+  const checkOnline = async (rtm: RTMClient) => {
+    try {
+      const { occupants } = await rtm.presence.getOnlineUsers(
+        Lobby,
+        RtmChannelType.message,
+        new PresenceOptions({ includeUserId: true, includeState: false })
+      );
+      const ids = occupants.flatMap((o) => {
+        const id = Number(o.userId);
+        return Number.isInteger(id) && id > 0 ? [id] : [];
+      });
+      const people = await getUsersByAgoraIds(ids.slice(0, 200));
+      setOnline(people);
+    } catch (e) {
+      console.warn('Couldn’t check who’s online:', e);
+      setOnline((current) => current ?? []);
+    }
+  };
+
+  /** Rings one person who's been looked up, for RingMs, then calls it off. */
+  const ring = async (guest: Pick<Guest, 'auth0UserId' | 'username'>, agoraUid: number) => {
+    const rtm = client.current;
+    if (!rtm || !myUid) return;
+    update(guest.auth0UserId, { agoraUid, status: 'ringing' });
+    const sent = await send(rtm, agoraUid, {
+      type: 'CALL_INVITE',
+      channel: channelName,
+      from: String(myUid),
+      media: 'video',
+    });
+    if (!sent) {
+      finish(guest.auth0UserId, 'failed');
+      return;
+    }
+    later(guest.auth0UserId, RingMs, () => {
+      send(rtm, agoraUid, { type: 'CALL_CANCEL', channel: channelName, from: String(myUid) });
+      finish(guest.auth0UserId, 'missed');
+    });
+  };
 
   // RTM sign-in: our own user channel is where accepts and declines come back.
   useEffect(() => {
@@ -146,6 +210,7 @@ export function usePodcastCalls({ session, channelName, remoteUids }: Options) {
         if (cancelled) return;
         client.current = rtm;
         setReady(true);
+        void checkOnline(rtm);
       } catch (e) {
         console.warn('Couldn’t connect for calls:', e);
       }
@@ -173,6 +238,26 @@ export function usePodcastCalls({ session, channelName, remoteUids }: Options) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one sign-in per session
   }, [appId, myUid, channelName]);
 
+  // The online list, kept fresh while the screen is open.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setInterval(() => {
+      if (client.current) void checkOnline(client.current);
+    }, OnlinePollMs);
+    return () => clearInterval(timer);
+  }, [ready]);
+
+  // Invited people who've just come on get rung.
+  useEffect(() => {
+    if (!online) return;
+    for (const g of guestsRef.current) {
+      if (g.status === 'invited' && g.agoraUid !== null && online.some((p) => p.agoraUserId === g.agoraUid)) {
+        void ring(g, g.agoraUid);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ring reads refs only
+  }, [online]);
+
   // Who's actually in the channel decides "joined"; dropping out after joining clears them.
   useEffect(() => {
     for (const g of guestsRef.current) {
@@ -187,33 +272,34 @@ export function usePodcastCalls({ session, channelName, remoteUids }: Options) {
     }
   }, [remoteUids]);
 
-  /** Rings each of these people into the broadcast's channel. */
+  /**
+   * Rings each of these people into the broadcast's channel. Anyone not on right now is
+   * invited instead, and rung as soon as they come on (while this screen is open).
+   */
   const call = async (people: UserSearchResult[]) => {
-    const rtm = client.current;
-    if (!rtm || !myUid) return;
-    const fresh = people.filter((p) => !guestsRef.current.some((g) => g.auth0UserId === p.auth0UserId));
+    if (!client.current || !myUid) return;
+    // Someone who declined, missed or failed can be called again.
+    const again = (g: Guest) => g.status === 'declined' || g.status === 'missed' || g.status === 'failed';
+    const fresh = people.filter((p) => {
+      const g = guestsRef.current.find((x) => x.auth0UserId === p.auth0UserId);
+      return !g || again(g);
+    });
+    fresh.forEach((p) => clearTimer(p.auth0UserId));
     setGuests((current) => [
-      ...current,
+      ...current.filter((g) => !fresh.some((p) => p.auth0UserId === g.auth0UserId)),
       ...fresh.map((p) => ({ ...p, agoraUid: null, status: 'dialing' as const })),
     ]);
 
     await Promise.all(
       fresh.map(async (p) => {
         try {
-          const agoraUid = await getAgoraUserId(p.auth0UserId);
+          const agoraUid =
+            onlineRef.current?.find((o) => o.auth0UserId === p.auth0UserId)?.agoraUserId ??
+            (await getAgoraUserId(p.auth0UserId));
           if (!agoraUid) throw new Error(`${p.username} has no Agora user id`);
-          update(p.auth0UserId, { agoraUid, status: 'ringing' });
-          const sent = await send(rtm, agoraUid, {
-            type: 'CALL_INVITE',
-            channel: channelName,
-            from: String(myUid),
-            media: 'video',
-          });
-          if (!sent) throw new Error('The invite didn’t go through');
-          later(p.auth0UserId, RingMs, () => {
-            send(rtm, agoraUid, { type: 'CALL_CANCEL', channel: channelName, from: String(myUid) });
-            finish(p.auth0UserId, 'missed');
-          });
+          const isOnline = !!onlineRef.current?.some((o) => o.agoraUserId === agoraUid);
+          if (isOnline) await ring(p, agoraUid);
+          else update(p.auth0UserId, { agoraUid, status: 'invited' });
         } catch (e) {
           console.warn(`Couldn’t call ${p.username}:`, e);
           finish(p.auth0UserId, 'failed');
@@ -227,13 +313,18 @@ export function usePodcastCalls({ session, channelName, remoteUids }: Options) {
     const guest = guestsRef.current.find((g) => g.auth0UserId === auth0UserId);
     if (!guest) return;
     clearTimer(auth0UserId);
-    if (client.current && myUid && guest.agoraUid !== null && guest.status !== 'joined') {
+    if (
+      client.current &&
+      myUid &&
+      guest.agoraUid !== null &&
+      (guest.status === 'ringing' || guest.status === 'connecting')
+    ) {
       send(client.current, guest.agoraUid, { type: 'CALL_CANCEL', channel: channelName, from: String(myUid) });
     }
     setGuests((current) => current.filter((g) => g.auth0UserId !== auth0UserId));
   };
 
-  return { ready, guests, call, cancel };
+  return { ready, online, guests, call, cancel };
 }
 
 /**

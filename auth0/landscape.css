@@ -78,8 +78,18 @@
     padding-top: 0 !important;
     padding-bottom: 0 !important;
   }
+  /* An empty field's label sits in the middle of the shorter field. */
   main .ulp-field label {
     top: 21px !important;
+  }
+  /*
+   * Being typed in, or filled: onto the top border, as Auth0 does upright. Auth0 doesn't move it
+   * up at this height, so it would cover the text. :valid works because the fields are required
+   * (empty is invalid), which keeps this off Auth0's hashed "filled" class.
+   */
+  main .ulp-field:has(.input:focus) label,
+  main .ulp-field:has(.input:valid) label {
+    top: -2px !important;
   }
   main .ulp-field.password {
     height: 44px !important;

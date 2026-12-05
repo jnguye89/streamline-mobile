@@ -17,7 +17,7 @@ const TABS_WIDTH = 680;
 // And below this, back is only its arrow.
 const BACK_WIDTH = 460;
 
-export type ProfileTab = 'videos' | 'channel' | 'live';
+export type ProfileTab = 'videos' | 'channel' | 'poster' | 'live';
 
 /** How much of the header back takes; the account menu opens just after it. */
 export function backWidth(width: number) {
@@ -127,10 +127,14 @@ export function ProfileHeader(props: ProfileHeaderProps) {
 const TabList: { key: ProfileTab; label: string }[] = [
   { key: 'videos', label: 'Videos' },
   { key: 'channel', label: 'Channel' },
+  { key: 'poster', label: 'Poster' },
   { key: 'live', label: 'Live' },
 ];
 
-/** Live opens only on your own profile; on someone else's it's shown, but doesn't open yet. */
+/**
+ * Live opens only on your own profile; on someone else's it's shown, but doesn't open yet.
+ * Poster is only on your own: it's yours to run, not something others see.
+ */
 function Tabs({
   tab = 'videos',
   onTab,
@@ -142,7 +146,7 @@ function Tabs({
 }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
-      {TabList.map(({ key, label }) => {
+      {TabList.filter(({ key }) => key !== 'poster' || live).map(({ key, label }) => {
         const on = key === tab;
         const open = (key !== 'live' || live) && (!!onTab || key === 'videos');
         return (

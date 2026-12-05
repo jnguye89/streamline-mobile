@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import {
   ActivityIndicator,
@@ -282,35 +282,48 @@ function ChannelPanel({
   const scale = min * 1.25;
   const ids = videos.map((v) => v.id);
 
-  // A row being dragged by its handle: where it started and how far the finger has gone.
-  const [drag, setDrag] = useState<{
-    id: number;
-    from: number;
-    dy: number;
-  } | null>(null);
-  const dragTo = drag
-    ? Math.min(Math.max(drag.from + Math.round(drag.dy / ROW_STEP), 0), ids.length - 1)
-    : null;
-  // While dragging, the others make room where it would land.
-  const shown = useMemo(() => {
-    if (!drag || dragTo === null) return videos;
-    const rest = videos.filter((v) => v.id !== drag.id);
-    rest.splice(dragTo, 0, videos[drag.from]);
-    return rest;
-  }, [videos, drag, dragTo]);
+  // A row being dragged by its handle: where it started and how far the finger has gone. Kept
+  // in a ref as well, so the gesture's callbacks never change mid-drag (changing them makes the
+  // gesture handler set itself up again) and the drop always sees the latest position.
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // A finger is down on a handle. The panel stops scrolling from then, not from when the drag
+  // starts: otherwise the scroll view takes the swipe a few points in and cancels the drag.
+  const [holding, setHolding] = useState(false);
+  const dragRef = useRef<Drag | null>(null);
+  const latest = useRef({ ids, onList });
+  useEffect(() => {
+    latest.current = { ids, onList };
+  }, [ids, onList]);
+  const dragTo = drag ? landing(drag, ids.length) : null;
 
-  const moveTo = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= ids.length) return;
-    const next = ids.slice();
+  const moveTo = useCallback((from: number, to: number) => {
+    const { ids: current, onList: save } = latest.current;
+    if (from === to || to < 0 || to >= current.length) return;
+    const next = current.slice();
     const [id] = next.splice(from, 1);
     next.splice(to, 0, id);
-    onList(next);
-  };
+    save(next);
+  }, []);
 
-  const dropDrag = () => {
-    if (drag && dragTo !== null) moveTo(drag.from, dragTo);
+  const hold = useCallback(() => setHolding(true), []);
+  const startDrag = useCallback((id: number) => {
+    const from = latest.current.ids.indexOf(id);
+    if (from < 0) return;
+    dragRef.current = { id, from, dy: 0 };
+    setDrag(dragRef.current);
+  }, []);
+  const moveDrag = useCallback((dy: number) => {
+    if (!dragRef.current) return;
+    dragRef.current = { ...dragRef.current, dy };
+    setDrag(dragRef.current);
+  }, []);
+  const dropDrag = useCallback(() => {
+    const current = dragRef.current;
+    dragRef.current = null;
     setDrag(null);
-  };
+    setHolding(false);
+    if (current) moveTo(current.from, landing(current, latest.current.ids.length));
+  }, [moveTo]);
 
   const toggleLoop = () => {
     if (!canLoop) {
@@ -353,7 +366,7 @@ function ChannelPanel({
   };
 
   return (
-    <PanelScroll scrollEnabled={!drag}>
+    <PanelScroll scrollEnabled={!drag && !holding}>
       <View style={styles.titleRow}>
         <SkriinIcon name="loop" size={19} />
         <ScrollView
@@ -434,24 +447,32 @@ function ChannelPanel({
       </View>
 
       {videos.length ? (
-        <View style={styles.rows}>
-          {shown.map((video, i) => {
+        // Not collapsable, and nor are the rows: React Native leaves a plain layout view out of the
+        // native tree, then puts it back the moment it gets a style like opacity or a transform,
+        // moving what's inside. Moving the handle under a finger cancels its drag.
+        <View collapsable={false} style={styles.rows}>
+          {/* While dragging, the held row stays put, hidden, and keeps the gesture; a copy drawn
+              last follows the finger; the others slide aside. */}
+          {videos.map((video, from) => {
             const dragging = drag?.id === video.id;
-            const from = ids.indexOf(video.id);
+            let shift = 0;
+            let place = from;
+            if (drag && dragTo !== null && !dragging) {
+              if (from > drag.from && from <= dragTo) place = from - 1;
+              else if (from < drag.from && from >= dragTo) place = from + 1;
+              shift = (place - from) * ROW_STEP;
+            }
             return (
               <ChannelRow
                 key={video.id}
                 video={video}
-                number={i + 1}
+                number={place + 1}
                 disabled={saving || (!!drag && !dragging)}
-                // The dragged row follows the finger from wherever its place now is.
-                lift={
-                  dragging && drag && dragTo !== null
-                    ? drag.dy - (dragTo - drag.from) * ROW_STEP
-                    : null
-                }
-                onDragStart={() => setDrag({ id: video.id, from, dy: 0 })}
-                onDrag={(dy) => setDrag((d) => d && { ...d, dy })}
+                hidden={dragging}
+                shift={shift}
+                onHold={hold}
+                onDragStart={startDrag}
+                onDrag={moveDrag}
                 onDrop={dropDrag}
                 onUp={from > 0 ? () => moveTo(from, from - 1) : undefined}
                 onDown={from < ids.length - 1 ? () => moveTo(from, from + 1) : undefined}
@@ -459,6 +480,26 @@ function ChannelPanel({
               />
             );
           })}
+          {drag && dragTo !== null && videos[drag.from] && (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.row,
+                styles.rowLifted,
+                {
+                  top: Math.min(
+                    Math.max(drag.from * ROW_STEP + drag.dy, 0),
+                    (videos.length - 1) * ROW_STEP
+                  ),
+                },
+              ]}>
+              <View style={styles.handle}>
+                <HandleIcon />
+              </View>
+              <RowBody video={videos[drag.from]} number={dragTo + 1} />
+              <View style={styles.rowButton} />
+            </View>
+          )}
         </View>
       ) : (
         <>
@@ -517,13 +558,24 @@ function lengthLabel(total: number, min: number, looping: boolean) {
   return `${formatLength(total)} of ${formatLength(min)} needed for Loop`;
 }
 
+type Drag = { id: number; from: number; dy: number };
+
+/** Where a dragged row would land: one place per row's height moved, within the list. */
+function landing(drag: Drag, count: number) {
+  return Math.min(Math.max(drag.from + Math.round(drag.dy / ROW_STEP), 0), count - 1);
+}
+
 type ChannelRowProps = {
   video: Vod;
   number: number;
   disabled: boolean;
-  /** Being dragged: how far it sits from its place. */
-  lift: number | null;
-  onDragStart: () => void;
+  /** Being dragged by its handle: a copy follows the finger, and this one keeps the touch. */
+  hidden: boolean;
+  /** How far it sits from its place, making room for the one being dragged. */
+  shift: number;
+  /** These four must keep the same identity across renders (see ChannelPanel). */
+  onHold: () => void;
+  onDragStart: (id: number) => void;
   onDrag: (dy: number) => void;
   onDrop: () => void;
   /** For VoiceOver, which can't drag: one place at a time. */
@@ -537,7 +589,9 @@ function ChannelRow({
   video,
   number,
   disabled,
-  lift,
+  hidden,
+  shift,
+  onHold,
   onDragStart,
   onDrag,
   onDrop,
@@ -545,17 +599,24 @@ function ChannelRow({
   onDown,
   onRemove,
 }: ChannelRowProps) {
-  const preview = useVideoPreview(video);
-  const still = video.thumbnail ?? preview?.thumbnail;
-  const seconds = videoLength(video) ?? preview?.duration ?? null;
-  const pan = usePanGesture({
-    enabled: !disabled,
-    minDistance: 2,
-    runOnJS: true,
-    onActivate: () => onDragStart(),
-    onUpdate: ({ translationY }) => onDrag(translationY),
-    onFinalize: () => onDrop(),
-  });
+  // The same config object for as long as nothing it uses changes: a new one each render would
+  // set the gesture handler up again on every move of the finger.
+  const id = video.id;
+  const panConfig = useMemo(
+    () => ({
+      enabled: !disabled,
+      minDistance: 2,
+      // The handle is narrow: reach past it a little, but not onto the place number.
+      hitSlop: { top: 2, bottom: 2, left: 10, right: 4 },
+      runOnJS: true,
+      onBegin: () => onHold(),
+      onActivate: () => onDragStart(id),
+      onUpdate: ({ translationY }: { translationY: number }) => onDrag(translationY),
+      onFinalize: () => onDrop(),
+    }),
+    [disabled, id, onHold, onDragStart, onDrag, onDrop]
+  );
+  const pan = usePanGesture(panConfig);
 
   const actions = [
     ...(onUp ? [{ name: 'up', label: 'Move up' }] : []),
@@ -564,9 +625,11 @@ function ChannelRow({
 
   return (
     <View
+      collapsable={false}
       style={[
         styles.row,
-        lift !== null && [styles.rowLifted, { transform: [{ translateY: lift }] }],
+        shift !== 0 && { transform: [{ translateY: shift }] },
+        hidden && styles.rowHidden,
       ]}>
       <GestureDetector gesture={pan}>
         <View
@@ -582,17 +645,38 @@ function ChannelRow({
             if (nativeEvent.actionName === 'decrement') onUp?.();
             if (nativeEvent.actionName === 'increment') onDown?.();
           }}>
-          <SymbolView
-            name={{
-              ios: 'line.3.horizontal',
-              android: 'drag_indicator',
-              web: 'drag_indicator',
-            }}
-            tintColor={ProfileColors.secondary}
-            size={14}
-          />
+          <HandleIcon />
         </View>
       </GestureDetector>
+      <RowBody video={video} number={number} />
+      <RowButton
+        symbol="xmark"
+        android="close"
+        label="Take off the channel"
+        disabled={disabled}
+        onPress={onRemove}
+      />
+    </View>
+  );
+}
+
+function HandleIcon() {
+  return (
+    <SymbolView
+      name={{ ios: 'line.3.horizontal', android: 'drag_indicator', web: 'drag_indicator' }}
+      tintColor={ProfileColors.secondary}
+      size={14}
+    />
+  );
+}
+
+/** A row's place, still, length and kind: on the list, and on the copy that's being dragged. */
+function RowBody({ video, number }: { video: Vod; number: number }) {
+  const preview = useVideoPreview(video);
+  const still = video.thumbnail ?? preview?.thumbnail;
+  const seconds = videoLength(video) ?? preview?.duration ?? null;
+  return (
+    <>
       <Text style={styles.number}>{number}</Text>
       <View style={styles.thumb}>
         {still ? <Image source={still} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -605,14 +689,7 @@ function ChannelRow({
           {chipLabel(video)}
         </Text>
       </View>
-      <RowButton
-        symbol="xmark"
-        android="close"
-        label="Take off the channel"
-        disabled={disabled}
-        onPress={onRemove}
-      />
-    </View>
+    </>
   );
 }
 
@@ -862,8 +939,14 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 8,
   },
+  rowHidden: {
+    opacity: 0,
+  },
+  /** The copy that follows the finger: over the rows (it's drawn last), so no zIndex. */
   rowLifted: {
-    zIndex: 1,
+    position: 'absolute',
+    left: 0,
+    right: 0,
     backgroundColor: ProfileColors.tile,
     shadowColor: '#000000',
     shadowOpacity: 0.5,

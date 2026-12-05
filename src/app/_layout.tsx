@@ -34,14 +34,6 @@ export default function RootLayout() {
                 <Stack.Screen name="yap" options={{ animation: 'fade' }} />
                 <Stack.Screen name="profile/index" options={ProfileScreenOptions} />
                 <Stack.Screen name="profile/[id]" options={ProfileScreenOptions} />
-                <Stack.Screen
-                  name="blocked-users"
-                  options={{
-                    headerShown: true,
-                    title: 'Blocked users',
-                    headerBackTitle: 'Profile',
-                  }}
-                />
               </Stack>
               <BirthdayGate />
             </RotateIntro>

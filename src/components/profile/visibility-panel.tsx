@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ProfileColors } from '@/components/profile/profile-colors';
 import { SkriinIcon } from '@/components/skriin-icon';
@@ -302,6 +303,8 @@ function ChannelRow({ title, sub, bulk }: { title: string; sub: string; bulk: bo
 
 /** The panel beside (or under) a profile's videos. */
 /** A panel's contents, scrolling when they don't fit. `scrollEnabled` false holds it still (say, while dragging). */
+// Gesture handler's scroll view, so a drag inside (reordering a channel) and scrolling settle
+// between them which one a vertical swipe is.
 export function PanelScroll({ children, scrollEnabled = true }: { children: ReactNode; scrollEnabled?: boolean }) {
   return (
     <ScrollView

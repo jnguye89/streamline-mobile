@@ -10,6 +10,7 @@ import { MyVideos } from '@/components/profile/my-videos';
 import { ProfileColors } from '@/components/profile/profile-colors';
 import { MyChannelTab } from '@/components/profile/my-channel';
 import { MyLiveTab } from '@/components/profile/my-live';
+import { MyPosterTab } from '@/components/profile/my-poster';
 import {
   backWidth,
   ProfileHeader,
@@ -17,6 +18,8 @@ import {
   type ProfileTab,
 } from '@/components/profile/profile-header';
 import { useProfileMargins } from '@/components/profile/profile-grid';
+import { SubscriptionModal } from '@/components/profile/subscription-modal';
+import { BlockedUsersModal } from '@/components/profile/blocked-users-modal';
 import { VideoOverlay } from '@/components/profile/video-overlay';
 import { isDefaultAuth0Avatar } from '@/data/users';
 import type { Vod } from '@/data/videos';
@@ -38,6 +41,8 @@ export default function MyProfileScreen() {
   const { changePhoto, uploading, uploaded } = useChangePhoto(user?.sub ?? null);
   const [playing, setPlaying] = useState<Vod | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [blockedOpen, setBlockedOpen] = useState(false);
   const [tab, setTab] = useState<ProfileTab>('videos');
 
   if (!user) {
@@ -74,6 +79,8 @@ export default function MyProfileScreen() {
         <MyVideos userId={user.sub} left={left} right={right} onPlay={setPlaying} />
       ) : tab === 'channel' ? (
         <MyChannelTab userId={user.sub} left={left} right={right} />
+      ) : tab === 'poster' ? (
+        <MyPosterTab left={left} right={right} />
       ) : (
         <MyLiveTab left={left} right={right} />
       )}
@@ -84,9 +91,17 @@ export default function MyProfileScreen() {
           left={left + backWidth(width - left - right)}
           maxHeight={height - menuTop - Math.max(insets.bottom, 8)}
           onChangePhoto={changePhoto}
+          onSubscription={() => setSubscriptionOpen(true)}
+          onBlockedUsers={() => setBlockedOpen(true)}
           onClose={() => setMenuOpen(false)}
         />
       )}
+      <SubscriptionModal
+        visible={subscriptionOpen}
+        name={name ?? 'Subscription'}
+        onClose={() => setSubscriptionOpen(false)}
+      />
+      <BlockedUsersModal visible={blockedOpen} onClose={() => setBlockedOpen(false)} />
       {playing && <VideoOverlay video={playing} onClose={() => setPlaying(null)} />}
     </View>
   );

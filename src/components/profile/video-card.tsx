@@ -36,7 +36,7 @@ export function VideoCard({ video, width, selected, selecting, viewer, adding, o
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : { selected }}
       accessibilityLabel={[
-        viewer && 'Play video',
+        video.locked ? 'Locked, subscribe to watch' : viewer && 'Play video',
         adding === 'add' && 'Add to channel',
         chipLabel(video),
         length,
@@ -53,6 +53,11 @@ export function VideoCard({ video, width, selected, selecting, viewer, adding, o
       ]}>
       {still ? <Image source={still} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
 
+      {video.locked && (
+        <View pointerEvents="none" style={styles.locked}>
+          <SkriinIcon name="lock" size={22} />
+        </View>
+      )}
       <VisibilityChip video={video} viewer={viewer} />
       <View pointerEvents="none" style={[styles.chip, styles.views]}>
         <SkriinIcon name="eye" size={13} />
@@ -98,6 +103,13 @@ const styles = StyleSheet.create({
   },
   blocked: {
     opacity: 0.55,
+  },
+  /** Over the still of a video you'd have to subscribe to watch. */
+  locked: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   add: {
     position: 'absolute',

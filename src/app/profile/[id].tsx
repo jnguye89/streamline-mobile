@@ -13,14 +13,16 @@ import { VideoCard } from '@/components/profile/video-card';
 import { VideoOverlay } from '@/components/profile/video-overlay';
 import { VisitorPanel } from '@/components/profile/visitor-panel';
 import { blockUser, getBlockedUsers, unblockUser } from '@/data/moderation';
+import { formatPrice } from '@/data/subscription';
 import type { Vod } from '@/data/videos';
+import { useCreatorSubscription } from '@/hooks/use-creator-subscription';
 import { useProfileVideos } from '@/hooks/use-profile-videos';
 import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
  * Another user's profile — their name, videos and channel (looping) — like streamline-ui's /profile/:id. Opened
- * from the video being watched. `id` is their Auth0 user id. Signed in, you can block or
- * unblock them here; blocked, their videos stay hidden.
+ * from the video being watched. `id` is their Auth0 user id. Signed in, you can subscribe to
+ * them (through Stripe), and block or unblock them; blocked, their videos stay hidden.
  */
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,10 +38,16 @@ function VisitedProfile({ id }: { id: string }) {
   const { left, right } = useProfileMargins();
   const profile = useUserProfile(id);
   const username = profile?.username ?? null;
-  const list = useProfileVideos(id);
+  const list = useProfileVideos(id, user?.sub ?? null);
   const [playing, setPlaying] = useState<Vod | null>(null);
   const [tab, setTab] = useState<ProfileTab>('videos');
   const canBlock = !!user;
+  // Bumped once you subscribe, so the channel loads again, unlocked.
+  const [channelKey, setChannelKey] = useState(0);
+  const subscription = useCreatorSubscription(id, !!user, () => {
+    list.refresh();
+    setChannelKey((n) => n + 1);
+  });
 
   // Unknown until the block list loads; the Block button waits for it.
   const [blocked, setBlocked] = useState<boolean | null>(null);
@@ -92,6 +100,25 @@ function VisitedProfile({ id }: { id: string }) {
 
   const videos = blocked ? [] : list.videos;
 
+  /** A locked video or channel was tapped: say why, and offer to subscribe when they can. */
+  const askToSubscribe = () => {
+    const title = 'Subscribers only';
+    if (!user) return Alert.alert(title, `Sign in and subscribe to ${name} to watch this.`);
+    const { state } = subscription;
+    if (state.kind === 'failed') {
+      subscription.reload();
+      return Alert.alert(title, 'Couldn’t check your subscription. Try again in a moment.');
+    }
+    if (state.kind !== 'ready') return Alert.alert(title, `Only ${name}’s subscribers can watch this.`);
+    const { subscription: sub } = state;
+    if (sub.subscribed) return list.refresh();
+    if (!sub.available) return Alert.alert(title, `${name} isn’t taking subscribers yet.`);
+    Alert.alert(title, `Subscribe to ${name} for ${formatPrice(sub.priceCents)}/mo to watch this.`, [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Subscribe', onPress: () => void subscription.subscribe() },
+    ]);
+  };
+
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
@@ -112,7 +139,15 @@ function VisitedProfile({ id }: { id: string }) {
             <Text style={styles.message}>You blocked {name}.</Text>
           </View>
         ) : (
-          <ChannelPlayer userId={id} name={name} left={left} right={right} />
+          <ChannelPlayer
+            // Loaded again once you subscribe, or once sign-in arrives after the app starts.
+            key={`${channelKey}:${user?.sub ?? ''}`}
+            userId={id}
+            name={name}
+            left={left}
+            right={right}
+            onSubscribe={askToSubscribe}
+          />
         )
       ) : videos ? (
         <ProfileGrid
@@ -122,7 +157,12 @@ function VisitedProfile({ id }: { id: string }) {
           list={list}
           empty={blocked ? `You blocked ${name}.` : 'No videos yet.'}
           renderCard={(video, cardWidth) => (
-            <VideoCard video={video} width={cardWidth} viewer onPress={() => setPlaying(video)} />
+            <VideoCard
+              video={video}
+              width={cardWidth}
+              viewer
+              onPress={() => (video.locked ? askToSubscribe() : setPlaying(video))}
+            />
           )}
           panelHeight={250}
           panel={
@@ -133,6 +173,10 @@ function VisitedProfile({ id }: { id: string }) {
               videoCount={videos.length}
               blocked={canBlock ? blocked : null}
               onToggleBlock={toggleBlock}
+              subscription={user ? subscription.state : null}
+              onSubscribe={subscription.subscribe}
+              onManageSubscription={subscription.manage}
+              onReloadSubscription={subscription.reload}
             />
           }
         />

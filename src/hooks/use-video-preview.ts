@@ -35,7 +35,8 @@ function subscribe(listener: () => void) {
 }
 
 function request(video: Vod) {
-  if (requested.has(video.id)) return;
+  // Locked: nothing to open.
+  if (!video.src || requested.has(video.id)) return;
   requested.add(video.id);
   queue.push(video);
   pump();

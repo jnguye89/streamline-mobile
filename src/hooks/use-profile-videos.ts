@@ -8,8 +8,13 @@ async function loadVideos(userId: string) {
   return (await getUserVideos(userId)).sort((a, b) => b.id - a.id);
 }
 
-/** A profile's videos: loading, trying again, and pulling down for more. */
-export function useProfileVideos(userId: string) {
+/**
+ * A profile's videos: loading, trying again, and pulling down for more. `viewer` is who's
+ * signed in, when it can change what comes back (someone else's profile: their Subscribers
+ * videos unlock for subscribers). After the app starts, sign-in can arrive after the first
+ * load, so a change of viewer loads them again.
+ */
+export function useProfileVideos(userId: string, viewer?: string | null) {
   const [videos, setVideos] = useState<Vod[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -28,7 +33,7 @@ export function useProfileVideos(userId: string) {
     return () => {
       cancelled = true;
     };
-  }, [userId, attempt]);
+  }, [userId, viewer, attempt]);
 
   const retry = () => {
     setFailed(false);

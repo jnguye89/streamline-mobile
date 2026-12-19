@@ -8,6 +8,7 @@ import { LikeColor } from '@/components/watch/heart-burst';
 import { SupportUrl, TermsUrl } from '@/constants/legal';
 import { formatPrice, getSubscriptionSettings } from '@/data/subscription';
 import { deleteAccount, forgetUserProfile } from '@/data/users';
+import { openManageSubscriptions } from '@/hooks/use-creator-subscription';
 import { useAuthActions } from '@/hooks/use-auth-actions';
 
 type AccountMenuProps = {
@@ -115,6 +116,13 @@ export function AccountMenu({
             chevron
             disabled={deleting}
             onPress={go(onSubscription)}
+          />
+          {/* Who you pay: Stripe's billing page, to cancel, renew or change card. */}
+          <Item
+            label="Manage subscriptions"
+            chevron
+            disabled={deleting}
+            onPress={go(() => void openManageSubscriptions())}
           />
           <Item label="Change photo" disabled={deleting} onPress={go(onChangePhoto)} />
           {/* Type the code your TV shows, to send it a simulcast stream key. */}

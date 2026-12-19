@@ -17,13 +17,15 @@ type ChannelPlayerProps = {
   name: string;
   left: number;
   right: number;
+  /** A subscribers-only channel you don't subscribe to was tapped. */
+  onSubscribe: () => void;
 };
 
 /**
  * Someone's channel on their profile: its videos back to back, starting over after the last one
  * however long it is. Nothing plays while another screen covers the profile.
  */
-export function ChannelPlayer({ userId, name, left, right }: ChannelPlayerProps) {
+export function ChannelPlayer({ userId, name, left, right, onSubscribe }: ChannelPlayerProps) {
   const insets = useSafeAreaInsets();
   // undefined while loading, null when they have no channel on.
   const [channel, setChannel] = useState<Channel | null | undefined>(undefined);
@@ -77,6 +79,15 @@ export function ChannelPlayer({ userId, name, left, right }: ChannelPlayerProps)
     return (
       <View style={[frame, styles.centered]}>
         <Text style={styles.message}>{name} doesn’t have a channel on yet.</Text>
+      </View>
+    );
+  }
+  if (channel.locked) {
+    return (
+      <View style={[frame, styles.centered]}>
+        <SkriinIcon name="lock" size={28} />
+        <Text style={styles.message}>{name}’s channel is for subscribers.</Text>
+        <ProfileButton label="Subscribe to watch" onPress={onSubscribe} />
       </View>
     );
   }

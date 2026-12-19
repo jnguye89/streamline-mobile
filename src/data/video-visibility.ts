@@ -58,7 +58,7 @@ export const VisibilityOptions: readonly VideoVisibilityOption[] = [
     label: 'Subscribers',
     sub: 'Your subscribers',
     summary: 'your subscribers',
-    hint: 'Saved as Subscribers. Until people can subscribe, everyone can watch it.',
+    hint: 'Only your subscribers can watch it. Everyone else sees it locked.',
     icon: 'star',
   },
   {

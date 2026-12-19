@@ -7,8 +7,11 @@ import { apiFetch } from '@/data/api-client';
 export type SubscriptionSettings = { priceCents: number };
 
 export const DefaultSubscriptionPriceCents = 499;
-/** The range the API accepts: $0.99 to $999.99. */
-export const MinSubscriptionPriceCents = 99;
+/**
+ * The range the API accepts: $2.99 to $999.99. Below $2.99, card and payout fees eat most of
+ * each payment.
+ */
+export const MinSubscriptionPriceCents = 299;
 export const MaxSubscriptionPriceCents = 99_999;
 /** The prices offered a tap away; any other is typed. */
 export const PresetSubscriptionPricesCents = [299, 499, 999, 1499] as const;

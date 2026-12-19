@@ -1,4 +1,5 @@
 import { SymbolView } from 'expo-symbols';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,32 +12,35 @@ import {
 } from 'react-native';
 
 import { ModalOrientations } from '@/components/profile/channel-number-modal';
+import { EarningsPage } from '@/components/profile/earnings-page';
 import { ProfileColors } from '@/components/profile/profile-colors';
 import { SkriinIcon } from '@/components/skriin-icon';
+import { balanceCents, type Earnings, getEarnings } from '@/data/earnings';
+import {
+  getPayoutStatus,
+  PayoutSignupError,
+  type PayoutStatus,
+  startPayoutSignup,
+  StripeReturnUrl,
+} from '@/data/payouts';
 import {
   formatPrice,
   getSubscriptionSettings,
+  MaxSubscriptionPriceCents,
+  MinSubscriptionPriceCents,
   parsePrice,
   PresetSubscriptionPricesCents,
   updateSubscriptionSettings,
 } from '@/data/subscription';
 
-type Page = 'menu' | 'price' | 'custom';
+type Page = 'menu' | 'price' | 'custom' | 'earnings';
 
 /**
- * Your subscription, in its own box over your profile: your name, then your monthly price.
- * Tapping the price opens the picker: a few prices a tap away, or your own. Each pick is saved
- * straight away and changes it everywhere.
+ * Your subscription, in its own box over your profile: your name, your monthly price, and
+ * getting paid. Tapping the price opens the picker: a few prices a tap away, or your own. Each
+ * pick is saved straight away and changes it everywhere. Getting paid opens Stripe's signup.
  */
-export function SubscriptionModal({
-  visible,
-  name,
-  onClose,
-}: {
-  visible: boolean;
-  name: string;
-  onClose: () => void;
-}) {
+export function SubscriptionModal({ visible, name, onClose }: { visible: boolean; name: string; onClose: () => void }) {
   return (
     <Modal
       visible={visible}
@@ -73,6 +77,68 @@ function SubscriptionCard({ name, onClose }: { name: string; onClose: () => void
       cancelled = true;
     };
   }, [attempt]);
+
+  // Getting paid: null while it loads.
+  const [payout, setPayout] = useState<PayoutStatus | 'failed' | null>(null);
+  const [payoutAttempt, setPayoutAttempt] = useState(0);
+  const [openingSignup, setOpeningSignup] = useState(false);
+  const [payoutError, setPayoutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPayoutStatus()
+      .then((s) => !cancelled && setPayout(s))
+      .catch((e) => {
+        console.warn('Failed to load payout status:', e);
+        if (!cancelled) setPayout('failed');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [payoutAttempt]);
+
+  // Earnings, once Stripe can pay you: null while it loads.
+  const [earnings, setEarnings] = useState<Earnings | 'failed' | null>(null);
+  const [earningsAttempt, setEarningsAttempt] = useState(0);
+
+  useEffect(() => {
+    if (payout !== 'ready') return;
+    let cancelled = false;
+    getEarnings()
+      .then((e) => !cancelled && setEarnings(e))
+      .catch((e) => {
+        console.warn('Failed to load earnings:', e);
+        if (!cancelled) setEarnings('failed');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [payout, earningsAttempt]);
+
+  const reloadPayout = () => {
+    setPayout(null);
+    setPayoutAttempt((n) => n + 1);
+  };
+
+  // Stripe's signup in the phone's browser; back in the app, its status is asked again.
+  const openSignup = async () => {
+    if (payout === 'failed') return reloadPayout();
+    setOpeningSignup(true);
+    setPayoutError(null);
+    try {
+      const url = await startPayoutSignup();
+      await WebBrowser.openAuthSessionAsync(url, StripeReturnUrl);
+      reloadPayout();
+    } catch (e) {
+      if (e instanceof PayoutSignupError) setPayoutError(e.message);
+      else {
+        console.warn('Opening Stripe signup failed:', e);
+        setPayoutError('Couldn’t open Stripe. Check your connection and try again.');
+      }
+    } finally {
+      setOpeningSignup(false);
+    }
+  };
 
   const save = async (cents: number) => {
     if (saving || cents === price) return true;
@@ -121,7 +187,14 @@ function SubscriptionCard({ name, onClose }: { name: string; onClose: () => void
             </Pressable>
           )}
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-            {page === 'menu' ? name : page === 'price' ? 'Subscription price' : 'Your own price'}
+            {
+              {
+                menu: name,
+                price: 'Subscription price',
+                custom: 'Your own price',
+                earnings: 'Earnings',
+              }[page]
+            }
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -152,8 +225,52 @@ function SubscriptionCard({ name, onClose }: { name: string; onClose: () => void
                 Couldn’t load your price. Check your connection and tap to try again.
               </Text>
             )}
+            <Row
+              label="Get paid"
+              value={
+                openingSignup || payout === null
+                  ? null
+                  : {
+                      not_started: 'Set up with Stripe',
+                      pending: 'Finish signup',
+                      ready: 'Ready',
+                      failed: 'Try again',
+                    }[payout]
+              }
+              onPress={openSignup}
+              // Nothing to do once Stripe can pay you (the Stripe dashboard comes with earnings).
+              disabled={openingSignup || payout === null || payout === 'ready'}
+              retry={payout === 'failed'}
+              done={payout === 'ready'}
+            />
+            {payout === 'ready' && (
+              <Row
+                label="Earnings"
+                value={
+                  earnings === null ? null : earnings === 'failed' ? 'Try again' : formatPrice(balanceCents(earnings))
+                }
+                onPress={() => {
+                  if (earnings !== 'failed') return setPage('earnings');
+                  setEarnings(null);
+                  setEarningsAttempt((n) => n + 1);
+                }}
+                disabled={earnings === null}
+                retry={earnings === 'failed'}
+              />
+            )}
+            {payoutError ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {payoutError}
+              </Text>
+            ) : payout === 'not_started' || payout === 'pending' ? (
+              <Text style={styles.hint}>
+                Subscribers pay you through Stripe. It asks for your details and bank once, on its own page.
+              </Text>
+            ) : null}
           </>
         )}
+
+        {page === 'earnings' && earnings !== null && earnings !== 'failed' && <EarningsPage earnings={earnings} />}
 
         {page === 'price' && price !== null && (
           <>
@@ -213,7 +330,10 @@ function SubscriptionCard({ name, onClose }: { name: string; onClose: () => void
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Save price"
-              accessibilityState={{ disabled: !typedCents || saving, busy: saving }}
+              accessibilityState={{
+                disabled: !typedCents || saving,
+                busy: saving,
+              }}
               disabled={!typedCents || saving}
               onPress={async () => {
                 if (typedCents && (await save(typedCents))) setPage('price');
@@ -223,11 +343,7 @@ function SubscriptionCard({ name, onClose }: { name: string; onClose: () => void
                 (!typedCents || saving) && styles.saveOff,
                 pressed && styles.pressed,
               ]}>
-              {saving ? (
-                <ActivityIndicator color="#000000" />
-              ) : (
-                <Text style={styles.saveText}>Save</Text>
-              )}
+              {saving ? <ActivityIndicator color="#000000" /> : <Text style={styles.saveText}>Save</Text>}
             </Pressable>
           </View>
         )}
@@ -238,11 +354,14 @@ function SubscriptionCard({ name, onClose }: { name: string; onClose: () => void
           </Text>
         ) : page === 'price' ? (
           <Text style={styles.hint}>
-            One monthly price for everything your subscribers get: your Subscribers videos, your
-            Subscribers lives and a Subscribers only channel. Pick one and it changes everywhere.
+            One monthly price for everything your subscribers get: your Subscribers videos, your Subscribers lives and a
+            Subscribers only channel. Lower it and current subscribers pay less from their next renewal; raise it and
+            only new subscribers pay more.
           </Text>
         ) : page === 'custom' ? (
-          <Text style={styles.hint}>Any price from $0.99 to $999.99 a month.</Text>
+          <Text style={styles.hint}>
+            Any price from {formatPrice(MinSubscriptionPriceCents)} to {formatPrice(MaxSubscriptionPriceCents)} a month.
+          </Text>
         ) : null}
       </View>
     </View>
@@ -256,6 +375,7 @@ function Row({
   disabled,
   highlighted,
   retry,
+  done,
 }: {
   label: string;
   /** Null while it loads. */
@@ -265,12 +385,14 @@ function Row({
   highlighted?: boolean;
   /** It failed to load: tapping asks again. */
   retry?: boolean;
+  /** Nothing left to do: a check instead of the arrow. */
+  done?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={value ? `${label}, ${value}` : label}
-      accessibilityHint={retry ? 'Loads your price again' : undefined}
+      accessibilityHint={retry ? 'Loads it again' : undefined}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -279,20 +401,33 @@ function Row({
       {value === null ? (
         <ActivityIndicator size="small" color={ProfileColors.secondary} />
       ) : (
-        <Text style={styles.rowValue}>{value}</Text>
+        <Text style={[styles.rowValue, done && styles.rowValueDone]}>{value}</Text>
       )}
       <SymbolView
         name={
-          retry
-            ? { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }
-            : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }
+          done
+            ? {
+                ios: 'checkmark.circle.fill',
+                android: 'check_circle',
+                web: 'check_circle',
+              }
+            : retry
+              ? { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }
+              : {
+                  ios: 'chevron.right',
+                  android: 'chevron_right',
+                  web: 'chevron_right',
+                }
         }
-        tintColor={ProfileColors.secondary}
-        size={13}
+        tintColor={done ? DoneColor : ProfileColors.secondary}
+        size={done ? 16 : 13}
       />
     </Pressable>
   );
 }
+
+/** Green, for done. */
+const DoneColor = '#7ee2a8';
 
 const styles = StyleSheet.create({
   backdrop: {
@@ -360,6 +495,9 @@ const styles = StyleSheet.create({
     color: ProfileColors.text,
     fontSize: 15,
     fontWeight: '600',
+  },
+  rowValueDone: {
+    color: DoneColor,
   },
   rowValue: {
     color: ProfileColors.secondary,

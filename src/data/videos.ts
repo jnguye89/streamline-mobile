@@ -26,6 +26,8 @@ export type VideoDto = {
   buyPriceCents?: number | null;
   durationSeconds?: number | null;
   createdAt?: string;
+  /** A Subscribers video you don't subscribe to: no links that play it. */
+  locked?: boolean;
 };
 
 export type Vod = VideoVisibilityState & {
@@ -42,15 +44,23 @@ export type Vod = VideoVisibilityState & {
   createdAt: string | null;
   /** Seconds, when the API knows; otherwise read from the video (see useVideoPreview). */
   duration: number | null;
+  /** A Subscribers video you don't subscribe to: shown, but src is empty and it can't play. */
+  locked: boolean;
 };
 
 // YouTube entries only carry an iframe embed URL, which the native player can't play.
 const YOUTUBE_SOURCE = 'YOUTUBE';
 
-export function toVod(v: VideoDto): Vod | null {
+/**
+ * The app's video from the API's, or null when it can't be shown. Locked ones (nothing to
+ * play) only come through with `allowLocked`, for lists that show them as locked: anything
+ * that plays videos never gets one.
+ */
+export function toVod(v: VideoDto, allowLocked = false): Vod | null {
   if (v.id === undefined || v.source === YOUTUBE_SOURCE) return null;
-  const src = v.processedPath ?? v.videoPath;
-  if (!src) return null;
+  const locked = v.locked === true;
+  const src = locked ? '' : (v.processedPath ?? v.videoPath);
+  if (locked ? !allowLocked : !src) return null;
 
   return {
     id: v.id,
@@ -68,6 +78,7 @@ export function toVod(v: VideoDto): Vod | null {
     visibility: v.visibility ?? 'free',
     rentPriceCents: v.rentPriceCents ?? null,
     buyPriceCents: v.buyPriceCents ?? null,
+    locked,
   };
 }
 
@@ -78,7 +89,7 @@ export async function getVideos(limit?: number): Promise<Vod[]> {
   if (!res.ok) throw new Error(`GET /video failed with ${res.status}`);
 
   const videos: VideoDto[] = await res.json();
-  return videos.map(toVod).filter((v): v is Vod => v !== null);
+  return videos.map((v) => toVod(v)).filter((v): v is Vod => v !== null);
 }
 
 /** One video by id, for a shared link. Null if it's gone or can't play here. */
@@ -89,13 +100,16 @@ export async function getVideo(id: number): Promise<Vod | null> {
   return toVod(await res.json());
 }
 
-/** Every video a user has uploaded, oldest first as the API returns them (and the web shows them). */
+/**
+ * Every video a user has uploaded, oldest first as the API returns them (and the web shows
+ * them). Their Subscribers videos come locked when you don't subscribe to them.
+ */
 export async function getUserVideos(auth0UserId: string): Promise<Vod[]> {
   const res = await apiFetch(`/video/user/${encodeURIComponent(auth0UserId)}`);
   if (!res.ok) throw new Error(`GET /video/user failed with ${res.status}`);
 
   const videos: VideoDto[] = await res.json();
-  return videos.map(toVod).filter((v): v is Vod => v !== null);
+  return videos.map((v) => toVod(v, true)).filter((v): v is Vod => v !== null);
 }
 
 export async function addView(id: number): Promise<void> {

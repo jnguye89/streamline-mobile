@@ -63,11 +63,13 @@ export type Channel = {
   loop: boolean;
   subscribersOnly: boolean;
   totalSeconds: number;
-  /** In play order; at least one. */
+  /** Subscribers only and you don't subscribe: then there are no videos. */
+  locked: boolean;
+  /** In play order; at least one unless locked. */
   videos: Vod[];
 };
 
-type ChannelDto = Omit<Channel, 'videos'> & { videos: VideoDto[] };
+type ChannelDto = Omit<Channel, 'videos' | 'locked'> & { videos: VideoDto[]; locked?: boolean };
 
 /** Why the API turned a change down, in words for the person who made it. */
 export class ChannelError extends Error {}
@@ -122,8 +124,9 @@ export async function deleteChannel(id: number): Promise<void> {
 }
 
 function toChannel(dto: ChannelDto): Channel | null {
-  const videos = dto.videos.map(toVod).filter((v): v is Vod => v !== null);
-  return videos.length ? { ...dto, videos } : null;
+  if (dto.locked) return { ...dto, locked: true, videos: [] };
+  const videos = dto.videos.map((v) => toVod(v)).filter((v): v is Vod => v !== null);
+  return videos.length ? { ...dto, locked: false, videos } : null;
 }
 
 /** A few channels that are on, for the watch feed. */

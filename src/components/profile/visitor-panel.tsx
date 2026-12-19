@@ -1,10 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ProfileAvatar } from '@/components/profile/profile-avatar';
 import { ProfileColors } from '@/components/profile/profile-colors';
 import { ProfileButton } from '@/components/profile/profile-grid';
 import { PanelScroll } from '@/components/profile/visibility-panel';
 import { SkriinIcon, type SkriinIconName } from '@/components/skriin-icon';
+import { formatPrice } from '@/data/subscription';
+import type { CreatorSubscriptionState } from '@/hooks/use-creator-subscription';
 
 type VisitorPanelProps = {
   userId: string;
@@ -14,11 +16,18 @@ type VisitorPanelProps = {
   /** Null when you can't block them (signed out), or while that's not known yet. */
   blocked: boolean | null;
   onToggleBlock: () => void;
+  /** Null signed out: subscribing needs an account. */
+  subscription: CreatorSubscriptionState | null;
+  onSubscribe: () => void;
+  /** Stripe's billing page: cancel, renew, change card. */
+  onManageSubscription: () => void;
+  onReloadSubscription: () => void;
 };
 
 /** Whose profile you're visiting, and what you can do about them. */
 export function VisitorPanel(props: VisitorPanelProps) {
   const { userId, name, photo, videoCount, blocked, onToggleBlock } = props;
+  const subscribe = subscribeTile(props.subscription, !!blocked);
   return (
     <PanelScroll>
       <View style={styles.header}>
@@ -32,10 +41,25 @@ export function VisitorPanel(props: VisitorPanelProps) {
           </Text>
         </View>
       </View>
-      {/* Nothing behind these four yet, on the phone or the TV: shown, but they don't open. */}
+      {/* Only Subscribe does anything yet: the other three are shown, but they don't open. */}
       <View style={styles.pair}>
         <Tile icon="person_add" label="Follow" sub="Not available yet" />
-        <Tile icon="star" label="Subscribe" sub="Not available yet" />
+        <Tile
+          icon="star"
+          label={subscribe.label}
+          sub={subscribe.sub}
+          busy={subscribe.busy}
+          done={subscribe.done}
+          onPress={
+            subscribe.action === 'subscribe'
+              ? props.onSubscribe
+              : subscribe.action === 'manage'
+                ? props.onManageSubscription
+                : subscribe.action === 'reload'
+                  ? props.onReloadSubscription
+                  : undefined
+          }
+        />
       </View>
       <View style={styles.pair}>
         <Tile icon="loop" label="Channel" sub="Nothing playing" />
@@ -48,14 +72,93 @@ export function VisitorPanel(props: VisitorPanelProps) {
   );
 }
 
-function Tile({ icon, label, sub }: { icon: SkriinIconName; label: string; sub: string }) {
+type SubscribeTile = {
+  label: string;
+  sub: string;
+  busy?: boolean;
+  done?: boolean;
+  /** What a tap does; none leaves the tile dimmed. */
+  action?: 'subscribe' | 'manage' | 'reload';
+};
+
+/** What the Subscribe tile says and does, from where your subscription to them stands. */
+function subscribeTile(state: CreatorSubscriptionState | null, blocked: boolean): SubscribeTile {
+  if (!state) return { label: 'Subscribe', sub: 'Sign in to subscribe' };
+  switch (state.kind) {
+    case 'loading':
+      return { label: 'Subscribe', sub: 'Loading…', busy: true };
+    case 'failed':
+      return { label: 'Subscribe', sub: 'Tap to retry', action: 'reload' };
+    case 'opening':
+      // Also opens Stripe's billing page for someone already subscribed.
+      return {
+        label: state.subscription.subscribed ? 'Subscribed' : 'Subscribe',
+        sub: 'Opening Stripe…',
+        busy: true,
+      };
+    case 'confirming':
+      return { label: 'Subscribe', sub: 'Confirming…', busy: true };
+    case 'updating':
+      return { label: 'Subscribed', sub: 'Updating…', busy: true };
+  }
+  const { subscription } = state;
+  if (subscription.subscribed) {
+    // Tapping opens Stripe's billing page, to cancel or renew.
+    const end = subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : null;
+    return {
+      label: 'Subscribed',
+      sub:
+        subscription.cancelAtPeriodEnd && end
+          ? `Ends ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+          : `${formatPrice(subscription.subscribedPriceCents ?? subscription.priceCents)}/mo`,
+      done: true,
+      action: 'manage',
+    };
+  }
+  if (!subscription.available) return { label: 'Subscribe', sub: 'Not available yet' };
+  if (blocked) return { label: 'Subscribe', sub: `${formatPrice(subscription.priceCents)}/mo` };
+  return {
+    label: 'Subscribe',
+    sub: `${formatPrice(subscription.priceCents)}/mo`,
+    action: 'subscribe',
+  };
+}
+
+function Tile({
+  icon,
+  label,
+  sub,
+  onPress,
+  busy,
+  done,
+}: {
+  icon: SkriinIconName;
+  label: string;
+  sub: string;
+  /** None: nothing to do here (yet), so it's dimmed. */
+  onPress?: () => void;
+  busy?: boolean;
+  /** Done: a check, and not dimmed. */
+  done?: boolean;
+}) {
+  const enabled = !!onPress && !busy;
   return (
-    <View
-      accessible
-      accessibilityState={{ disabled: true }}
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={{ disabled: !enabled, busy }}
       accessibilityLabel={`${label}, ${sub}`}
-      style={styles.tile}>
-      <SkriinIcon name={icon} size={17} />
+      disabled={!enabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.tile,
+        !onPress && !busy && !done && styles.tileOff,
+        pressed && styles.tilePressed,
+      ]}>
+      {busy ? (
+        <ActivityIndicator size="small" color={ProfileColors.secondary} />
+      ) : (
+        <SkriinIcon name={done ? 'check' : icon} size={17} />
+      )}
       <View style={styles.text}>
         <Text numberOfLines={1} style={styles.label}>
           {label}
@@ -64,7 +167,7 @@ function Tile({ icon, label, sub }: { icon: SkriinIconName; label: string; sub: 
           {sub}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -107,7 +210,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
     backgroundColor: ProfileColors.tile,
+  },
+  tileOff: {
     opacity: 0.45,
+  },
+  tilePressed: {
+    opacity: 0.7,
   },
   grow: {
     flexGrow: 1,

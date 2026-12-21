@@ -89,6 +89,9 @@ function subscribeTile(state: CreatorSubscriptionState | null, blocked: boolean)
       return { label: 'Subscribe', sub: 'Loading…', busy: true };
     case 'failed':
       return { label: 'Subscribe', sub: 'Tap to retry', action: 'reload' };
+    case 'gone':
+      // The account was deleted; its leftover videos can still lead here.
+      return { label: 'Subscribe', sub: 'Not available' };
     case 'opening':
       // Also opens Stripe's billing page for someone already subscribed.
       return {

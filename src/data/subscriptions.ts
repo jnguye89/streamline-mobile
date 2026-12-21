@@ -24,9 +24,13 @@ export const SubscribeReturnUrl = 'streamlinemobile://subscribe-return';
 /** Why checkout can't open, in words for the person. */
 export class SubscribeError extends Error {}
 
+/** The API has no such creator: the account was deleted, so asking again won't help. */
+export class CreatorGoneError extends Error {}
+
 export async function getCreatorSubscription(creatorId: string): Promise<CreatorSubscription> {
   const path = `/subscriptions/${encodeURIComponent(creatorId)}`;
   const res = await apiFetch(path);
+  if (res.status === 404) throw new CreatorGoneError(`GET ${path}: no such creator`);
   if (!res.ok) throw new Error(`GET ${path} failed (${res.status}): ${await res.text()}`);
   const body: Partial<CreatorSubscription> = await res.json();
   return {

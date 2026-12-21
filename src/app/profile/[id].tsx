@@ -109,6 +109,7 @@ function VisitedProfile({ id }: { id: string }) {
       subscription.reload();
       return Alert.alert(title, 'Couldn’t check your subscription. Try again in a moment.');
     }
+    if (state.kind === 'gone') return Alert.alert(title, 'This account no longer exists.');
     if (state.kind !== 'ready') return Alert.alert(title, `Only ${name}’s subscribers can watch this.`);
     const { subscription: sub } = state;
     if (sub.subscribed) return list.refresh();

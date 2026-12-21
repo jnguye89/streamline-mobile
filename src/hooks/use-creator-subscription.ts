@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import {
+  CreatorGoneError,
   getCreatorSubscription,
   ManageReturnUrl,
   startManageSubscriptions,
@@ -16,6 +17,7 @@ import {
 /**
  * Where subscribing to a creator stands for you:
  * - loading / failed: asking the API, or that failed (tap to ask again);
+ * - gone: the account no longer exists, so there's nothing to subscribe to;
  * - ready: what the API says (subscribed or not, their price, whether they take subscribers);
  * - opening: fetching the checkout page;
  * - confirming: paid on Stripe, waiting for Stripe to tell the API (usually seconds).
@@ -23,6 +25,7 @@ import {
 export type CreatorSubscriptionState =
   | { kind: 'loading' }
   | { kind: 'failed' }
+  | { kind: 'gone' }
   | { kind: 'ready'; subscription: CreatorSubscription }
   | { kind: 'opening'; subscription: CreatorSubscription }
   | { kind: 'confirming'; subscription: CreatorSubscription }
@@ -88,6 +91,10 @@ export function useCreatorSubscription(
     getCreatorSubscription(creatorId)
       .then((subscription) => alive.current && setState({ kind: 'ready', subscription }))
       .catch((e) => {
+        if (e instanceof CreatorGoneError) {
+          if (alive.current) setState({ kind: 'gone' });
+          return;
+        }
         console.warn('Couldn’t load subscription:', e);
         if (alive.current) setState({ kind: 'failed' });
       });

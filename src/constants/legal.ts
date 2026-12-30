@@ -9,3 +9,6 @@ export const StoreUrl = 'https://skriin.tv/';
 
 /** The web watch page, where shared links land. A video's own page is `${WatchUrl}/<id>`. */
 export const WatchUrl = 'https://skriin.com/watch';
+
+/** How we handle people's information, including who we share it with. */
+export const PrivacyUrl = 'https://skriin.tv/policies/privacy-policy';

@@ -6,7 +6,9 @@ import { ProfileButton } from '@/components/profile/profile-grid';
 import { PanelScroll } from '@/components/profile/visibility-panel';
 import { SkriinIcon, type SkriinIconName } from '@/components/skriin-icon';
 import { formatPrice } from '@/data/subscription';
+import type { FollowState } from '@/hooks/use-follow';
 import type { CreatorSubscriptionState } from '@/hooks/use-creator-subscription';
+import { formatCount } from '@/lib/format-count';
 
 type VisitorPanelProps = {
   userId: string;
@@ -16,6 +18,10 @@ type VisitorPanelProps = {
   /** Null when you can't block them (signed out), or while that's not known yet. */
   blocked: boolean | null;
   onToggleBlock: () => void;
+  signedIn: boolean;
+  follow: FollowState;
+  onToggleFollow: () => void;
+  onReloadFollow: () => void;
   /** Null signed out: subscribing needs an account. */
   subscription: CreatorSubscriptionState | null;
   onSubscribe: () => void;
@@ -27,6 +33,7 @@ type VisitorPanelProps = {
 /** Whose profile you're visiting, and what you can do about them. */
 export function VisitorPanel(props: VisitorPanelProps) {
   const { userId, name, photo, videoCount, blocked, onToggleBlock } = props;
+  const follow = followTile(props.follow, props.signedIn, !!blocked);
   const subscribe = subscribeTile(props.subscription, !!blocked);
   return (
     <PanelScroll>
@@ -41,9 +48,22 @@ export function VisitorPanel(props: VisitorPanelProps) {
           </Text>
         </View>
       </View>
-      {/* Only Subscribe does anything yet: the other three are shown, but they don't open. */}
+      {/* Channel and Live don't do anything yet: they're shown, but they don't open. */}
       <View style={styles.pair}>
-        <Tile icon="person_add" label="Follow" sub="Not available yet" />
+        <Tile
+          icon="person_add"
+          label={follow.label}
+          sub={follow.sub}
+          busy={follow.busy}
+          done={follow.done}
+          onPress={
+            follow.action === 'toggle'
+              ? props.onToggleFollow
+              : follow.action === 'reload'
+                ? props.onReloadFollow
+                : undefined
+          }
+        />
         <Tile
           icon="star"
           label={subscribe.label}
@@ -70,6 +90,37 @@ export function VisitorPanel(props: VisitorPanelProps) {
       {blocked !== null && <ProfileButton label={blocked ? 'Unblock' : 'Block'} onPress={onToggleBlock} />}
     </PanelScroll>
   );
+}
+
+type FollowTile = {
+  label: string;
+  sub: string;
+  busy?: boolean;
+  done?: boolean;
+  /** What a tap does; none leaves the tile dimmed. */
+  action?: 'toggle' | 'reload';
+};
+
+/** What the Follow tile says and does. Tapping Following unfollows. */
+function followTile(state: FollowState, signedIn: boolean, blocked: boolean): FollowTile {
+  switch (state.kind) {
+    case 'loading':
+      return { label: 'Follow', sub: 'Loading…', busy: true };
+    case 'failed':
+      return { label: 'Follow', sub: 'Tap to retry', action: 'reload' };
+    case 'gone':
+      return { label: 'Follow', sub: 'Not available' };
+  }
+  if (!signedIn) return { label: 'Follow', sub: 'Sign in to follow' };
+  if (blocked) return { label: 'Follow', sub: 'Blocked' };
+  const { following, followers } = state.status;
+  return {
+    label: following ? 'Following' : 'Follow',
+    sub: `${formatCount(followers)} ${followers === 1 ? 'follower' : 'followers'}`,
+    busy: state.saving,
+    done: following,
+    action: 'toggle',
+  };
 }
 
 type SubscribeTile = {

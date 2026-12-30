@@ -121,23 +121,23 @@ export function BroadcastStudio() {
     Alert.alert(
       'Nice work.',
       wasRecording
-        ? 'Your recording has been saved to your profile as Private. Process the video?'
-        : 'Your stream has been saved to your profile. Process the video?',
+        ? 'Your recording has been saved to your profile as Private. Enhance it for clearer sound and a steadier picture?'
+        : 'Your stream has been saved to your profile. Enhance it for clearer sound and a steadier picture?',
       [
         { text: 'No thanks', style: 'cancel' },
         {
-          text: 'Process video',
+          text: 'Enhance video',
           onPress: () => {
             processRecording(filename)
               .then(() =>
                 Alert.alert(
-                  'Processing started',
-                  'This can take a few minutes. The video will show up in your profile when ready.'
+                  'Enhancing started',
+                  'This can take a few minutes. The enhanced video will be on your profile when it’s ready.'
                 )
               )
               .catch((e) => {
-                console.warn('Couldn’t start processing:', e);
-                Alert.alert('Couldn’t start processing', 'Please try again later.');
+                console.warn('Couldn’t start enhancing:', e);
+                Alert.alert('Couldn’t start enhancing', 'Please try again later.');
               });
           },
         },

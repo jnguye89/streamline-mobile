@@ -19,6 +19,7 @@ import {
 } from '@/components/profile/profile-header';
 import { useProfileMargins } from '@/components/profile/profile-grid';
 import { SubscriptionModal } from '@/components/profile/subscription-modal';
+import { FollowingModal } from '@/components/profile/following-modal';
 import { BlockedUsersModal } from '@/components/profile/blocked-users-modal';
 import { VideoOverlay } from '@/components/profile/video-overlay';
 import { isDefaultAuth0Avatar } from '@/data/users';
@@ -42,6 +43,7 @@ export default function MyProfileScreen() {
   const [playing, setPlaying] = useState<Vod | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [followingOpen, setFollowingOpen] = useState(false);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [tab, setTab] = useState<ProfileTab>('videos');
 
@@ -92,6 +94,7 @@ export default function MyProfileScreen() {
           maxHeight={height - menuTop - Math.max(insets.bottom, 8)}
           onChangePhoto={changePhoto}
           onSubscription={() => setSubscriptionOpen(true)}
+          onFollowing={() => setFollowingOpen(true)}
           onBlockedUsers={() => setBlockedOpen(true)}
           onClose={() => setMenuOpen(false)}
         />
@@ -101,6 +104,7 @@ export default function MyProfileScreen() {
         name={name ?? 'Subscription'}
         onClose={() => setSubscriptionOpen(false)}
       />
+      <FollowingModal visible={followingOpen} onClose={() => setFollowingOpen(false)} />
       <BlockedUsersModal visible={blockedOpen} onClose={() => setBlockedOpen(false)} />
       {playing && <VideoOverlay video={playing} onClose={() => setPlaying(null)} />}
     </View>

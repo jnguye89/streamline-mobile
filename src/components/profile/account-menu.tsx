@@ -19,6 +19,8 @@ type AccountMenuProps = {
   onChangePhoto: () => void;
   /** Opens your subscription price, in its own box. */
   onSubscription: () => void;
+  /** Opens who you follow, in its own box. */
+  onFollowing: () => void;
   /** Opens who you've blocked, in its own box. */
   onBlockedUsers: () => void;
   onClose: () => void;
@@ -32,6 +34,7 @@ export function AccountMenu({
   maxHeight,
   onChangePhoto,
   onSubscription,
+  onFollowing,
   onBlockedUsers,
   onClose,
 }: AccountMenuProps) {
@@ -124,6 +127,7 @@ export function AccountMenu({
             disabled={deleting}
             onPress={go(() => void openManageSubscriptions())}
           />
+          <Item label="Following" disabled={deleting} onPress={go(onFollowing)} />
           <Item label="Change photo" disabled={deleting} onPress={go(onChangePhoto)} />
           {/* Type the code your TV shows, to send it a simulcast stream key. */}
           <Item label="Link to your TV" disabled={deleting} onPress={go(() => router.push('/link'))} />

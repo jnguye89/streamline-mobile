@@ -16,13 +16,14 @@ import { blockUser, getBlockedUsers, unblockUser } from '@/data/moderation';
 import { formatPrice } from '@/data/subscription';
 import type { Vod } from '@/data/videos';
 import { useCreatorSubscription } from '@/hooks/use-creator-subscription';
+import { useFollow } from '@/hooks/use-follow';
 import { useProfileVideos } from '@/hooks/use-profile-videos';
 import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
  * Another user's profile — their name, videos and channel (looping) — like streamline-ui's /profile/:id. Opened
- * from the video being watched. `id` is their Auth0 user id. Signed in, you can subscribe to
- * them (through Stripe), and block or unblock them; blocked, their videos stay hidden.
+ * from the video being watched. `id` is their Auth0 user id. Signed in, you can follow them,
+ * subscribe to them (through Stripe), and block or unblock them; blocked, their videos stay hidden.
  */
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -41,6 +42,7 @@ function VisitedProfile({ id }: { id: string }) {
   const list = useProfileVideos(id, user?.sub ?? null);
   const [playing, setPlaying] = useState<Vod | null>(null);
   const [tab, setTab] = useState<ProfileTab>('videos');
+  const follow = useFollow(id, user?.sub ?? null);
   const canBlock = !!user;
   // Bumped once you subscribe, so the channel loads again, unlocked.
   const [channelKey, setChannelKey] = useState(0);
@@ -70,6 +72,8 @@ function VisitedProfile({ id }: { id: string }) {
       unblockUser(id)
         .then(() => {
           setBlocked(false);
+          // Blocking ended any following, so what's on screen may be out of date.
+          follow.reload();
           list.refresh();
         })
         .catch((e) => {
@@ -174,6 +178,10 @@ function VisitedProfile({ id }: { id: string }) {
               videoCount={videos.length}
               blocked={canBlock ? blocked : null}
               onToggleBlock={toggleBlock}
+              signedIn={!!user}
+              follow={follow.state}
+              onToggleFollow={follow.toggle}
+              onReloadFollow={follow.reload}
               subscription={user ? subscription.state : null}
               onSubscribe={subscription.subscribe}
               onManageSubscription={subscription.manage}
